@@ -1,0 +1,72 @@
+import { spawnSync } from 'node:child_process'
+import path from 'node:path'
+import process from 'node:process'
+import { fileURLToPath } from 'node:url'
+import test from 'ava'
+import { saveSliceSet } from '@gfargo/tsoundkit/slices'
+import { hits, RATE, temporaryDirectory } from './helpers.js'
+
+const here = path.dirname(fileURLToPath(import.meta.url))
+const bin = path.join(here, '..', 'bin.js')
+const cli = path.join(here, '..', 'cli.js')
+
+const run = (file: string, words: string[]) =>
+  spawnSync(process.execPath, [file, ...words], {
+    encoding: 'utf8',
+    env: { ...process.env, ...Object.fromEntries([['NO_COLOR', '1']]) },
+  })
+
+test('without a terminal, the app says so and stops', (t) => {
+  const result = run(bin, [])
+  t.is(result.status, 1)
+  t.is(result.stderr.trim(), 'tsampler needs an interactive terminal')
+})
+
+test('--help lists the keys without a terminal', (t) => {
+  const result = run(bin, ['--help'])
+  t.is(result.status, 0)
+  t.regex(result.stdout, /Keys: cut/v)
+  t.regex(result.stdout, /--record-command/v)
+})
+
+test('list prints the saved sets, in a script too', (t) => {
+  const directory = temporaryDirectory()
+  t.regex(run(bin, ['list', '--folder', directory]).stdout, /No saved sets/v)
+  saveSliceSet(
+    'Kick and snare',
+    {
+      data: hits([0.1, 0.6]),
+      sampleRate: RATE,
+      trim: { start: 0, end: RATE },
+      markers: [RATE / 2],
+    },
+    { directory }
+  )
+  const result = run(bin, ['list', '--folder', directory])
+  t.is(result.status, 0)
+  t.is(
+    result.stdout,
+    `kick-and-snare\t2 slices\t${path.join(directory, 'kick-and-snare')}\n`
+  )
+})
+
+test('a bad --rate or --max is refused', (t) => {
+  let result = run(cli, ['--rate', '12'])
+  t.is(result.status, 1)
+  t.regex(result.stderr, /--rate needs a sample rate/v)
+  result = run(cli, ['--max', '0'])
+  t.is(result.status, 1)
+  t.regex(result.stderr, /--max needs a number of seconds/v)
+})
+
+test('a file that isn’t a WAV is refused before the screen opens', (t) => {
+  const result = run(cli, ['--output', 'none', path.join(here, 'nope.wav')])
+  t.is(result.status, 1)
+  t.regex(result.stderr, /Can't open .+nope\.wav: not found/v)
+})
+
+test('an unknown recorder is refused', (t) => {
+  const result = run(cli, ['--input', 'tape'])
+  t.is(result.status, 1)
+  t.regex(result.stderr, /tape isn't a recorder tSampler knows/v)
+})

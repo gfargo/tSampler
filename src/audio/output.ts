@@ -1,0 +1,152 @@
+import process from 'node:process'
+import {
+  isOnPath,
+  parseStreamPlayer,
+  streamPlayers,
+  unavailablePlayer,
+  type StreamPlayer,
+} from '@gfargo/tsoundkit/players'
+import {
+  installHint,
+  openStream,
+  type AudioStream,
+} from '@gfargo/tsoundkit/stream'
+import { SlicePlayer } from './player.js'
+
+export const APP_NAME = 'tSampler'
+export const SAMPLE_RATE = 44_100
+
+/**
+Where sound goes: a stream player, or nowhere. tSampler still records, cuts
+and saves without sound.
+*/
+export type Output = {
+  readonly kind: 'stream' | 'silent'
+  readonly name: string
+  readonly player: SlicePlayer
+  /**
+  Seconds between asking for a sound and hearing it.
+  */
+  readonly latency: number
+  close(): void
+}
+
+export const silentOutput = (sampleRate = SAMPLE_RATE): Output => ({
+  kind: 'silent',
+  name: 'none',
+  player: new SlicePlayer(sampleRate),
+  latency: 0,
+  close() {
+    // Nothing to close.
+  },
+})
+
+export type OpenOutputOptions = {
+  /**
+  A player by name, as `--output`, or "none".
+  */
+  prefer?: string
+  /**
+  A custom stream command, as `--stream`.
+  */
+  streamCommand?: string
+  latency?: number
+  platform?: NodeJS.Platform
+  available?: (player: { name: string; command: string }) => boolean
+  /**
+  For tests: open the stream another way.
+  */
+  open?: typeof openStream
+  onChange?: (name: string | undefined, message: string) => void
+}
+
+export type OpenedOutput = {
+  output: Output
+  /**
+  What went wrong on the way, as a line to show.
+  */
+  problem?: string
+}
+
+/**
+Open the first stream player that starts, or the one asked for.
+*/
+export const openOutput = async ({
+  prefer,
+  streamCommand,
+  latency,
+  platform = process.platform,
+  available = (player) => isOnPath(player.command),
+  open = openStream,
+  onChange,
+}: OpenOutputOptions = {}): Promise<OpenedOutput> => {
+  if (prefer === 'none' || prefer === 'off') {
+    return { output: silentOutput() }
+  }
+
+  const known = streamPlayers(platform, APP_NAME)
+  let players: StreamPlayer[] = known
+  if (streamCommand !== undefined) {
+    const custom = parseStreamPlayer(streamCommand)
+    if (!custom) {
+      return {
+        output: silentOutput(),
+        problem: '--stream needs a command, e.g. "pacat --raw --rate={rate}"',
+      }
+    }
+
+    players = [custom]
+  } else if (prefer !== undefined) {
+    const problem = unavailablePlayer(prefer, {
+      appName: APP_NAME,
+      players: known,
+      available,
+      platform,
+    })
+    if (problem !== undefined) {
+      return { output: silentOutput(), problem }
+    }
+
+    players = known.filter((player) => player.name === prefer)
+  }
+
+  const player = new SlicePlayer(SAMPLE_RATE)
+  const opened = await open({
+    appName: APP_NAME,
+    renderer: player,
+    sampleRate: SAMPLE_RATE,
+    channels: 2,
+    players,
+    platform,
+    available,
+    playerLatency: latency,
+    onChange(name, message) {
+      onChange?.(name, message)
+    },
+  })
+  const { stream } = opened
+  if (!stream) {
+    const reasons =
+      opened.problems.length > 0 ? ` (${opened.problems.join('; ')})` : ''
+    return {
+      output: silentOutput(),
+      problem: `Sound is off. ${installHint(APP_NAME, platform)}${reasons}`,
+    }
+  }
+
+  return { output: streamOutput(stream, player) }
+}
+
+const streamOutput = (stream: AudioStream, player: SlicePlayer): Output => ({
+  kind: 'stream',
+  get name() {
+    return stream.name
+  },
+  player,
+  get latency() {
+    return stream.latency
+  },
+  close() {
+    stream.close()
+  },
+})

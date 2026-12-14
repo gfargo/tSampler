@@ -1,0 +1,1250 @@
+import path from 'node:path'
+import type {
+  RecordingEnd,
+  Recording,
+  StartedRecording,
+} from '@gfargo/tsoundkit/record'
+import {
+  addMarker,
+  cutSlice,
+  detectOnsets,
+  evenMarkers,
+  listSliceSets,
+  loadTake,
+  MAX_SLICES,
+  nearestZeroCrossing,
+  normalizeMarkers,
+  readSliceManifest,
+  removeNearestMarker,
+  saveSliceSet,
+  sliceIndexAt,
+  slicesOf,
+  trimRange,
+  type Range,
+  type SliceSetEntry,
+} from '@gfargo/tsoundkit/slices'
+import { resample } from '@gfargo/tsoundkit/wav'
+import type { Playing, PlayOptions } from './audio/player.js'
+
+export type Screen = 'record' | 'chop' | 'open'
+
+export type Take = {
+  readonly data: Float32Array
+  readonly sampleRate: number
+}
+
+export type RecordingState = {
+  readonly status: 'starting' | 'recording' | 'stopping'
+  readonly recorder?: string
+  readonly seconds: number
+  readonly peak: number
+  readonly maxPeak: number
+}
+
+/**
+A question waiting for the same key again: going on would lose slices that
+haven't been saved.
+*/
+export type Confirm = 'record' | 'open' | 'quit'
+
+export type SamplerState = {
+  readonly screen: Screen
+  readonly take: Take | undefined
+  /**
+  The part of the take that is kept, in the take's frames.
+  */
+  readonly trim: Range
+  /**
+  Where slices start, after the first one at the trim's start.
+  */
+  readonly markers: readonly number[]
+  /**
+  How much louder the take plays and saves (1 as recorded).
+  */
+  readonly gain: number
+  readonly cursor: number
+  /**
+  The part of the take the waveform shows.
+  */
+  readonly view: Range
+  /**
+  For finding hits, from 0 to 1.
+  */
+  readonly sensitivity: number
+  /**
+  The set this take was opened from or saved as.
+  */
+  readonly name: string | undefined
+  readonly folder: string | undefined
+  /**
+  Changes not saved yet.
+  */
+  readonly dirty: boolean
+  readonly recording: RecordingState | undefined
+  readonly playing: Playing | undefined
+  readonly message: string | undefined
+  /**
+  The name being typed for a save.
+  */
+  readonly saveName: string | undefined
+  readonly sets: readonly SliceSetEntry[]
+  readonly selected: number
+  readonly confirm: Confirm | undefined
+  readonly showHelp: boolean
+}
+
+/**
+What plays the sounds: tSampler's `SlicePlayer`, or a stand-in in tests.
+*/
+export type SoundPlayer = {
+  readonly sampleRate: number
+  readonly playing: Playing | undefined
+  play(sound: Float32Array, options?: PlayOptions): void
+  stop(): void
+}
+
+export type StartRecording = (callbacks: {
+  onLevel: (peak: number, seconds: number) => void
+  onEnd: (end: RecordingEnd) => void
+}) => Promise<StartedRecording>
+
+export type SamplerOptions = {
+  player: SoundPlayer
+  /**
+  Whether sound comes out at all; without it, play keys say so.
+  */
+  soundOn?: boolean
+  startRecording: StartRecording
+  /**
+  Where slice sets are saved and listed.
+  */
+  directory: string
+  now?: () => Date
+  onQuit?: () => void
+}
+
+type Snapshot = Pick<SamplerState, 'trim' | 'markers' | 'gain'>
+
+/**
+Changes Backspace can take back.
+*/
+export const MAX_HISTORY = 100
+
+/**
+The order E steps through.
+*/
+export const EVEN_COUNTS = [4, 8, 16, 2] as const
+
+/**
+How loud Normalize makes the take's peak: -1 dB.
+*/
+export const NORMALIZE_PEAK = 0.891
+
+/**
+A peak this high counts as clipped.
+*/
+export const CLIP_LEVEL = 0.99
+
+const EMPTY: Range = { start: 0, end: 0 }
+
+const clamp = (value: number, low: number, high: number) =>
+  Math.min(high, Math.max(low, value))
+
+/**
+Seconds as "1.25 s", or "1:02.5" from a minute up.
+*/
+export const formatSeconds = (seconds: number): string => {
+  if (seconds < 60) {
+    return `${seconds.toFixed(2)} s`
+  }
+
+  const minutes = Math.floor(seconds / 60)
+  return `${minutes}:${(seconds - minutes * 60).toFixed(1).padStart(4, '0')}`
+}
+
+/**
+A name for a new take: take-20261214-2130.
+*/
+export const takeName = (now: Date): string => {
+  const two = (value: number) => String(value).padStart(2, '0')
+  return `take-${now.getFullYear()}${two(now.getMonth() + 1)}${two(now.getDate())}-${two(now.getHours())}${two(now.getMinutes())}`
+}
+
+const peakIn = (data: Float32Array, range: Range): number => {
+  let peak = 0
+  for (let index = range.start; index < range.end; index++) {
+    const value = Math.abs(data[index]!)
+    if (value > peak) {
+      peak = value
+    }
+  }
+
+  return peak
+}
+
+/**
+Everything tSampler does, without the screen: a take, how it is trimmed and
+cut, and recording, playing, saving and opening. The screen subscribes to
+it and calls `act` with what each key means.
+*/
+export class Sampler {
+  private state: SamplerState = {
+    screen: 'record',
+    take: undefined,
+    trim: EMPTY,
+    markers: [],
+    gain: 1,
+    cursor: 0,
+    view: EMPTY,
+    sensitivity: 0.5,
+    name: undefined,
+    folder: undefined,
+    dirty: false,
+    recording: undefined,
+    playing: undefined,
+    message: undefined,
+    saveName: undefined,
+    sets: [],
+    selected: 0,
+    confirm: undefined,
+    showHelp: false,
+  }
+
+  private readonly listeners = new Set<() => void>()
+  private history: Snapshot[] = []
+  private recording: Recording | undefined
+  private live = { peak: 0, seconds: 0 }
+  private evenStep = -1
+  private columns = 72
+  private playable: { take: Take; data: Float32Array } | undefined
+
+  constructor(private readonly options: SamplerOptions) {
+    this.state = { ...this.state, sets: this.readSets() }
+  }
+
+  subscribe = (listener: () => void): (() => void) => {
+    this.listeners.add(listener)
+    return () => {
+      this.listeners.delete(listener)
+    }
+  }
+
+  getState = (): SamplerState => this.state
+
+  /**
+  How many columns the waveform has, so the cursor moves a column a step.
+  */
+  setColumns(columns: number): void {
+    this.columns = Math.max(8, Math.floor(columns))
+  }
+
+  /**
+  Bring the level meter and the playhead up to date. The screen calls this
+  a few times a second.
+  */
+  tick(): void {
+    const { playing } = this.options.player
+    const was = this.state.playing
+    const changedPlaying =
+      playing?.frame !== was?.frame || playing?.label !== was?.label
+    const { recording } = this.state
+    const changedLevel =
+      recording?.status === 'recording' &&
+      (recording.peak !== this.live.peak ||
+        recording.seconds !== this.live.seconds)
+    if (!changedPlaying && !changedLevel) {
+      return
+    }
+
+    this.set({
+      playing,
+      recording:
+        changedLevel && this.recording
+          ? {
+              ...recording,
+              peak: this.live.peak,
+              seconds: this.live.seconds,
+              maxPeak: this.recording.maxPeak,
+            }
+          : recording,
+    })
+  }
+
+  /**
+  Start on a take from a file, as when tSampler is given one.
+  */
+  setTake(take: Take, name?: string): void {
+    this.loadTake(take, {
+      trim: trimRange(take.data, { sampleRate: take.sampleRate }),
+      markers: [],
+      name,
+      folder: undefined,
+      dirty: false,
+    })
+  }
+
+  /**
+  Open a saved set to cut again. Returns why it couldn't, or nothing.
+  */
+  openSet(folder: string): string | undefined {
+    try {
+      const manifest = readSliceManifest(folder)
+      const take = loadTake(path.join(folder, manifest.take))
+      this.loadTake(take, {
+        trim: manifest.trim,
+        markers: manifest.slices.slice(1).map((slice) => slice.start),
+        name: manifest.name,
+        folder,
+        dirty: false,
+      })
+      return undefined
+    } catch (error) {
+      return `Couldn't open ${path.basename(folder)}: ${(error as Error).message}`
+    }
+  }
+
+  /**
+  The slices as they stand.
+  */
+  slices(): Range[] {
+    return this.state.take ? slicesOf(this.state.trim, this.state.markers) : []
+  }
+
+  /**
+  Ask for a key's meaning. Unknown actions are ignored.
+  */
+  act(action: Action): void {
+    const { confirm } = this.state
+    // A question holds only for the very next key.
+    if (confirm !== undefined) {
+      this.set({ confirm: undefined })
+    }
+
+    if (this.state.message !== undefined) {
+      this.set({ message: undefined })
+    }
+
+    if (action !== 'even') {
+      this.evenStep = -1
+    }
+
+    // The cut keys all go to chop(), in the default case.
+    // eslint-disable-next-line @typescript-eslint/switch-exhaustiveness-check
+    switch (action) {
+      case 'record': {
+        void this.record(confirm === 'record')
+        break
+      }
+
+      case 'quit': {
+        this.quit(confirm === 'quit')
+        break
+      }
+
+      case 'help': {
+        this.set({ showHelp: !this.state.showHelp })
+        break
+      }
+
+      case 'silence': {
+        if (this.state.showHelp) {
+          this.set({ showHelp: false })
+        } else if (this.state.screen === 'open') {
+          this.set({ screen: this.state.take ? 'chop' : 'record' })
+        } else {
+          this.options.player.stop()
+          this.set({ playing: undefined })
+        }
+
+        break
+      }
+
+      case 'switchScreen': {
+        this.switchScreen()
+        break
+      }
+
+      case 'open': {
+        this.showSets(confirm === 'open')
+        break
+      }
+
+      case 'up':
+      case 'down': {
+        this.moveSelection(action === 'up' ? -1 : 1)
+        break
+      }
+
+      case 'choose': {
+        this.chooseSet()
+        break
+      }
+
+      default: {
+        this.chop(action)
+      }
+    }
+  }
+
+  /**
+  Keys typed while a save asks for a name.
+  */
+  typeName(text: string, key: 'return' | 'escape' | 'backspace' | undefined) {
+    const current = this.state.saveName
+    if (current === undefined) {
+      return
+    }
+
+    // Any other key is text.
+    // eslint-disable-next-line @typescript-eslint/switch-exhaustiveness-check
+    switch (key) {
+      case 'return': {
+        this.save(current)
+        break
+      }
+
+      case 'escape': {
+        this.set({ saveName: undefined, message: 'Not saved' })
+        break
+      }
+
+      case 'backspace': {
+        this.set({ saveName: current.slice(0, -1) })
+        break
+      }
+
+      default: {
+        // Keep what a folder name can hold; saving makes it safe anyway.
+        const typed = text.replaceAll(/[^\s\w\-]/gv, '')
+        this.set({ saveName: (current + typed).slice(0, 40) })
+      }
+    }
+  }
+
+  /**
+  Stop recording and sound.
+  */
+  async close(): Promise<void> {
+    this.options.player.stop()
+    await this.recording?.stop()
+  }
+
+  private chop(action: Action): void {
+    const { take } = this.state
+    if (!take) {
+      if (this.state.screen === 'chop' || isChopAction(action)) {
+        this.set({ message: 'Record a take first (Enter), or open one (L)' })
+      }
+
+      return
+    }
+
+    if (this.state.screen !== 'chop') {
+      this.set({ screen: 'chop' })
+    }
+
+    const slice = /^slice(?<number>\d+)$/v.exec(action)
+    if (slice) {
+      this.playSlice(Number(slice.groups!['number']) - 1)
+      return
+    }
+
+    // Keys that don't cut were handled in act().
+    // eslint-disable-next-line @typescript-eslint/switch-exhaustiveness-check
+    switch (action) {
+      case 'playStop': {
+        if (this.options.player.playing) {
+          this.options.player.stop()
+          this.set({ playing: undefined })
+        } else {
+          this.playAtCursor()
+        }
+
+        break
+      }
+
+      case 'playTake': {
+        this.playTake()
+        break
+      }
+
+      case 'left':
+      case 'right':
+      case 'leftFar':
+      case 'rightFar': {
+        const columns = action.endsWith('Far') ? 8 : 1
+        const step = Math.max(
+          1,
+          Math.round((this.viewLength() / this.columns) * columns)
+        )
+        this.moveCursor(
+          this.state.cursor + (action.startsWith('left') ? -step : step)
+        )
+        break
+      }
+
+      case 'home': {
+        this.moveCursor(this.state.trim.start)
+        break
+      }
+
+      case 'end': {
+        this.moveCursor(
+          Math.max(this.state.trim.start, this.state.trim.end - 1)
+        )
+        break
+      }
+
+      case 'previousMarker':
+      case 'nextMarker': {
+        this.jumpMarker(action === 'previousMarker' ? -1 : 1)
+        break
+      }
+
+      case 'zoomIn':
+      case 'zoomOut': {
+        this.zoom(action === 'zoomIn' ? 0.5 : 2)
+        break
+      }
+
+      case 'addMarker': {
+        this.addMarkerAtCursor()
+        break
+      }
+
+      case 'removeMarker': {
+        this.removeMarkerNearCursor()
+        break
+      }
+
+      case 'detect': {
+        this.detect(this.state.sensitivity)
+        break
+      }
+
+      case 'sensitivityDown':
+      case 'sensitivityUp': {
+        const step = action === 'sensitivityUp' ? 0.1 : -0.1
+        const sensitivity =
+          Math.round(clamp(this.state.sensitivity + step, 0, 1) * 10) / 10
+        this.set({ sensitivity })
+        this.detect(sensitivity)
+        break
+      }
+
+      case 'even': {
+        this.even()
+        break
+      }
+
+      case 'clear': {
+        if (this.state.markers.length === 0) {
+          this.set({ message: 'No markers to clear' })
+          return
+        }
+
+        this.change({ markers: [] }, 'Cleared every marker: one slice')
+        break
+      }
+
+      case 'trimIn':
+      case 'trimOut': {
+        this.trimAtCursor(action === 'trimIn')
+        break
+      }
+
+      case 'autoTrim': {
+        this.retrim(
+          trimRange(take.data, { sampleRate: take.sampleRate }),
+          'Trimmed the silence at both ends'
+        )
+        break
+      }
+
+      case 'wholeTake': {
+        this.retrim({ start: 0, end: take.data.length }, 'Kept the whole take')
+        break
+      }
+
+      case 'normalize': {
+        this.normalize()
+        break
+      }
+
+      case 'takeBack': {
+        this.takeBack()
+        break
+      }
+
+      case 'save': {
+        this.set({
+          saveName:
+            this.state.name ??
+            takeName((this.options.now ?? (() => new Date()))()),
+        })
+        break
+      }
+
+      default: {
+        break
+      }
+    }
+  }
+
+  private set(changes: Partial<SamplerState>): void {
+    this.state = { ...this.state, ...changes }
+    for (const listener of this.listeners) {
+      listener()
+    }
+  }
+
+  /**
+  Make a change Backspace can take back.
+  */
+  private change(changes: Partial<Snapshot>, message: string): void {
+    const { trim, markers, gain } = this.state
+    this.history.push({ trim, markers, gain })
+    if (this.history.length > MAX_HISTORY) {
+      this.history.shift()
+    }
+
+    this.set({ ...changes, dirty: true, message })
+  }
+
+  private takeBack(): void {
+    const last = this.history.pop()
+    if (!last) {
+      this.set({ message: 'Nothing to take back' })
+      return
+    }
+
+    this.set({
+      ...last,
+      dirty: true,
+      cursor: clamp(this.state.cursor, 0, this.takeLength()),
+      message: 'Took back the last change',
+    })
+  }
+
+  private loadTake(
+    take: Take,
+    {
+      trim,
+      markers,
+      name,
+      folder,
+      dirty,
+    }: {
+      trim: Range
+      markers: readonly number[]
+      name: string | undefined
+      folder: string | undefined
+      dirty: boolean
+    }
+  ): void {
+    this.options.player.stop()
+    this.history = []
+    this.playable = undefined
+    this.set({
+      screen: 'chop',
+      take,
+      trim,
+      markers: normalizeMarkers(markers, trim),
+      gain: 1,
+      cursor: trim.start,
+      view: { start: 0, end: take.data.length },
+      name,
+      folder,
+      dirty,
+      playing: undefined,
+      saveName: undefined,
+    })
+  }
+
+  private async record(confirmed: boolean): Promise<void> {
+    const { recording } = this.state
+    if (recording?.status === 'recording') {
+      await this.stopRecording()
+      return
+    }
+
+    if (recording !== undefined) {
+      return
+    }
+
+    if (!confirmed && this.state.dirty) {
+      this.set({
+        confirm: 'record',
+        message:
+          'These slices aren’t saved. Enter again records over them; S saves them.',
+      })
+      return
+    }
+
+    this.options.player.stop()
+    this.live = { peak: 0, seconds: 0 }
+    this.set({
+      screen: 'record',
+      playing: undefined,
+      recording: { status: 'starting', seconds: 0, peak: 0, maxPeak: 0 },
+    })
+    let started: StartedRecording
+    try {
+      started = await this.options.startRecording({
+        onLevel: (peak, seconds) => {
+          // The meter falls back slowly, so short hits stay readable.
+          this.live = { peak: Math.max(peak, this.live.peak * 0.85), seconds }
+        },
+        onEnd: (end) => {
+          if (end.kind !== 'stopped') {
+            void this.stopRecording(end)
+          }
+        },
+      })
+    } catch (error) {
+      this.set({
+        recording: undefined,
+        message: `Couldn't record: ${(error as Error).message}`,
+      })
+      return
+    }
+
+    if (!started.recording) {
+      const why =
+        started.problems.length > 0
+          ? started.problems.join('; ')
+          : 'no recorder is installed'
+      this.set({ recording: undefined, message: `Couldn't record: ${why}` })
+      return
+    }
+
+    this.recording = started.recording
+    this.set({
+      recording: {
+        status: 'recording',
+        recorder: started.recording.recorder,
+        seconds: 0,
+        peak: 0,
+        maxPeak: 0,
+      },
+    })
+  }
+
+  private async stopRecording(end?: RecordingEnd): Promise<void> {
+    const { recording } = this
+    if (!recording || this.state.recording?.status !== 'recording') {
+      return
+    }
+
+    this.set({
+      recording: { ...this.state.recording, status: 'stopping' },
+    })
+    const data = await recording.stop()
+    this.recording = undefined
+    const take = { data, sampleRate: recording.sampleRate }
+    const trim = trimRange(data, { sampleRate: take.sampleRate })
+    this.loadTake(take, {
+      trim,
+      markers: [],
+      name: undefined,
+      folder: undefined,
+      dirty: data.length > 0,
+    })
+    const seconds = formatSeconds(data.length / take.sampleRate)
+    const notes = [`Recorded ${seconds} with ${recording.recorder}`]
+    if (end?.kind === 'full') {
+      notes.push('it stopped at the length limit (--max)')
+    } else if (end?.kind === 'failed') {
+      notes.push(`the recorder stopped: ${end.reason}`)
+    }
+
+    if (data.length === 0) {
+      notes.push('nothing came in, so check the mic or try --input')
+    } else if (trim.end <= trim.start) {
+      notes.push('it is silent, so check the mic or try --input')
+    } else if (recording.maxPeak >= CLIP_LEVEL) {
+      notes.push('it clipped, so record a little quieter')
+    }
+
+    this.set({ recording: undefined, message: notes.join('; ') })
+  }
+
+  private quit(confirmed: boolean): void {
+    if (!confirmed && this.state.dirty) {
+      this.set({
+        confirm: 'quit',
+        message: 'These slices aren’t saved. Ctrl+C again quits; S saves them.',
+      })
+      return
+    }
+
+    void this.close()
+    this.options.onQuit?.()
+  }
+
+  private switchScreen(): void {
+    const order: Screen[] = ['record', 'chop']
+    const next =
+      this.state.screen === 'chop' || !this.state.take ? 'record' : 'chop'
+    this.set({ screen: order.includes(next) ? next : 'record' })
+  }
+
+  private readSets(): SliceSetEntry[] {
+    return listSliceSets(this.options.directory)
+  }
+
+  private showSets(confirmed: boolean): void {
+    if (this.state.recording !== undefined) {
+      return
+    }
+
+    const sets = this.readSets()
+    if (sets.length === 0) {
+      this.set({
+        sets,
+        message: `No saved slices yet in ${this.options.directory}`,
+      })
+      return
+    }
+
+    if (!confirmed && this.state.dirty) {
+      this.set({
+        confirm: 'open',
+        message:
+          'These slices aren’t saved. L again opens another set; S saves them.',
+      })
+      return
+    }
+
+    this.set({ screen: 'open', sets, selected: 0 })
+  }
+
+  private moveSelection(step: number): void {
+    if (this.state.screen !== 'open') {
+      return
+    }
+
+    this.set({
+      selected: clamp(
+        this.state.selected + step,
+        0,
+        this.state.sets.length - 1
+      ),
+    })
+  }
+
+  private chooseSet(): void {
+    const set = this.state.sets[this.state.selected]
+    if (!set || this.state.screen !== 'open') {
+      return
+    }
+
+    const problem = this.openSet(set.folder)
+    this.set({
+      message: problem ?? `Opened ${set.name}: ${this.slices().length} slices`,
+    })
+  }
+
+  private takeLength(): number {
+    return this.state.take?.data.length ?? 0
+  }
+
+  private viewLength(): number {
+    return Math.max(1, this.state.view.end - this.state.view.start)
+  }
+
+  private moveCursor(frame: number): void {
+    const length = this.takeLength()
+    const cursor = clamp(Math.round(frame), 0, Math.max(0, length - 1))
+    let { view } = this.state
+    const size = view.end - view.start
+    if (cursor < view.start) {
+      view = { start: cursor, end: cursor + size }
+    } else if (cursor >= view.end) {
+      view = { start: cursor - size + 1, end: cursor + 1 }
+    }
+
+    this.set({ cursor, view: this.fitView(view) })
+  }
+
+  private fitView(view: Range): Range {
+    const length = this.takeLength()
+    const size = clamp(view.end - view.start, 1, length)
+    const start = clamp(view.start, 0, length - size)
+    return { start, end: start + size }
+  }
+
+  private zoom(factor: number): void {
+    const length = this.takeLength()
+    const size = clamp(
+      Math.round(this.viewLength() * factor),
+      Math.min(length, this.columns * 4),
+      length
+    )
+    const { cursor, view } = this.state
+    // Keep the cursor where it is on the screen.
+    const along = (cursor - view.start) / this.viewLength()
+    const start = Math.round(cursor - along * size)
+    const fitted = this.fitView({ start, end: start + size })
+    const shown = Math.round((length / (fitted.end - fitted.start)) * 10) / 10
+    this.set({
+      view: fitted,
+      message: shown <= 1 ? 'Showing the whole take' : `Zoomed in ${shown}×`,
+    })
+  }
+
+  private jumpMarker(direction: -1 | 1): void {
+    const { trim, markers, cursor } = this.state
+    const stops = [trim.start, ...markers, Math.max(trim.start, trim.end - 1)]
+    const target =
+      direction < 0
+        ? stops.findLast((stop) => stop < cursor)
+        : stops.find((stop) => stop > cursor)
+    if (target !== undefined) {
+      this.moveCursor(target)
+    }
+  }
+
+  private addMarkerAtCursor(): void {
+    const { take, trim, markers, cursor } = this.state
+    if (!take) {
+      return
+    }
+
+    if (cursor <= trim.start || cursor >= trim.end) {
+      this.set({ message: 'Markers go inside the trimmed part' })
+      return
+    }
+
+    if (markers.length >= MAX_SLICES - 1) {
+      this.set({ message: `That's the most slices: ${MAX_SLICES}` })
+      return
+    }
+
+    const at = nearestZeroCrossing(take.data, cursor)
+    const next = addMarker(markers, at, trim)
+    if (next.length === markers.length) {
+      this.set({ message: 'Too close to another marker' })
+      return
+    }
+
+    this.change(
+      { markers: next },
+      `Marker at ${formatSeconds(at / take.sampleRate)}: ${next.length + 1} slices`
+    )
+  }
+
+  private removeMarkerNearCursor(): void {
+    const { take, markers, cursor } = this.state
+    if (!take || markers.length === 0) {
+      this.set({ message: 'No markers to remove' })
+      return
+    }
+
+    const next = removeNearestMarker(markers, cursor)
+    const removed = markers.find((marker) => !next.includes(marker))!
+    this.change(
+      { markers: next },
+      `Removed the marker at ${formatSeconds(removed / take.sampleRate)}: ${next.length + 1} slices`
+    )
+  }
+
+  private detect(sensitivity: number): void {
+    const { take, trim } = this.state
+    if (!take) {
+      return
+    }
+
+    const markers = detectOnsets(take.data, {
+      sampleRate: take.sampleRate,
+      sensitivity,
+      range: trim,
+    })
+    const percent = Math.round(sensitivity * 100)
+    if (markers.length === 0) {
+      this.change(
+        { markers },
+        `No hits found at ${percent}% sensitivity: one slice (. finds quieter hits)`
+      )
+      return
+    }
+
+    this.change(
+      { markers },
+      `Found ${markers.length + 1} hits at ${percent}% sensitivity (, fewer  . more)`
+    )
+  }
+
+  private even(): void {
+    const { take, trim } = this.state
+    if (!take) {
+      return
+    }
+
+    this.evenStep = (this.evenStep + 1) % EVEN_COUNTS.length
+    const count = EVEN_COUNTS[this.evenStep]!
+    const next = EVEN_COUNTS[(this.evenStep + 1) % EVEN_COUNTS.length]!
+    this.change(
+      { markers: evenMarkers(trim, count, take.data) },
+      `Cut into ${count} equal slices (E again: ${next})`
+    )
+  }
+
+  private trimAtCursor(start: boolean): void {
+    const { take, trim, cursor } = this.state
+    if (!take) {
+      return
+    }
+
+    const at = nearestZeroCrossing(take.data, cursor)
+    const next = start
+      ? { start: at, end: trim.end }
+      : { start: trim.start, end: at }
+    if (next.end - next.start < 32) {
+      this.set({
+        message: start
+          ? 'The start has to come before the end'
+          : 'The end has to come after the start',
+      })
+      return
+    }
+
+    this.retrim(
+      next,
+      `${start ? 'Starts' : 'Ends'} at ${formatSeconds(at / take.sampleRate)}`
+    )
+  }
+
+  private retrim(trim: Range, message: string): void {
+    const { take } = this.state
+    if (!take) {
+      return
+    }
+
+    if (trim.end <= trim.start) {
+      this.set({ message: 'The take is silent all through' })
+      return
+    }
+
+    this.change(
+      { trim, markers: normalizeMarkers(this.state.markers, trim) },
+      message
+    )
+  }
+
+  private normalize(): void {
+    const { take, trim, gain } = this.state
+    if (!take) {
+      return
+    }
+
+    if (gain !== 1) {
+      this.change({ gain: 1 }, 'Back to the level it was recorded at')
+      return
+    }
+
+    const peak = peakIn(take.data, trim)
+    if (peak === 0) {
+      this.set({ message: 'The trimmed part is silent' })
+      return
+    }
+
+    const louder = NORMALIZE_PEAK / peak
+    const decibels = 20 * Math.log10(louder)
+    if (Math.abs(decibels) < 0.1) {
+      this.set({ message: 'Already as loud as it goes' })
+      return
+    }
+
+    this.change(
+      { gain: louder },
+      `${decibels > 0 ? 'Louder' : 'Quieter'} by ${Math.abs(decibels).toFixed(1)} dB (N again: as recorded)`
+    )
+  }
+
+  private playAtCursor(): void {
+    const slices = this.slices()
+    const index = sliceIndexAt(slices, this.state.cursor)
+    if (index === -1) {
+      this.playTake(this.state.cursor)
+    } else {
+      this.playSlice(index)
+    }
+  }
+
+  private soundOff(): boolean {
+    if (this.options.soundOn === false) {
+      this.set({ message: 'Sound is off: see tsampler --help' })
+      return true
+    }
+
+    return false
+  }
+
+  private playSlice(index: number): void {
+    const { take, gain } = this.state
+    const slice = this.slices()[index]
+    if (!take || !slice) {
+      this.set({
+        message:
+          index === 0 ? 'Nothing to play' : `There is no slice ${index + 1}`,
+      })
+      return
+    }
+
+    if (this.soundOff()) {
+      return
+    }
+
+    const { player } = this.options
+    const sound = cutSlice(take.data, slice, { sampleRate: take.sampleRate })
+    player.play(resample(sound, take.sampleRate, player.sampleRate), {
+      origin: slice.start,
+      scale: take.sampleRate / player.sampleRate,
+      label: String(index + 1),
+      gain,
+    })
+    this.set({ playing: player.playing })
+  }
+
+  private playTake(from?: number): void {
+    const { take, trim, gain } = this.state
+    if (!take || this.soundOff()) {
+      return
+    }
+
+    const start =
+      from !== undefined && from >= trim.start && from < trim.end
+        ? from
+        : (from ?? trim.start)
+    const end =
+      from !== undefined && from >= trim.end ? take.data.length : trim.end
+    const { player } = this.options
+    const scale = take.sampleRate / player.sampleRate
+    const data = this.playableTake(take)
+    player.play(
+      data.subarray(Math.floor(start / scale), Math.ceil(end / scale)),
+      { origin: start, scale, label: 'take', gain }
+    )
+    this.set({ playing: player.playing })
+  }
+
+  /**
+  The take at the player's rate, worked out once.
+  */
+  private playableTake(take: Take): Float32Array {
+    if (this.playable?.take !== take) {
+      this.playable = {
+        take,
+        data: resample(
+          take.data,
+          take.sampleRate,
+          this.options.player.sampleRate
+        ),
+      }
+    }
+
+    return this.playable.data
+  }
+
+  private save(typed: string): void {
+    const { take, trim, markers, gain, name, folder } = this.state
+    if (!take) {
+      return
+    }
+
+    const wanted = typed.trim() === '' ? (name ?? 'sample') : typed.trim()
+    const data =
+      gain === 1
+        ? take.data
+        : take.data.map((value) => clamp(value * gain, -1, 1))
+    try {
+      const saved = saveSliceSet(
+        wanted,
+        { data, sampleRate: take.sampleRate, trim, markers },
+        {
+          directory: this.options.directory,
+          // Saving under the name it was opened as writes over that set.
+          replace:
+            folder !== undefined &&
+            name !== undefined &&
+            wanted === name &&
+            path.dirname(folder) === this.options.directory,
+        }
+      )
+      if (gain !== 1) {
+        // The saved take is the louder one from now on.
+        this.state = { ...this.state, take: { ...take, data } }
+        this.playable = undefined
+        this.history = []
+      }
+
+      this.set({
+        saveName: undefined,
+        gain: 1,
+        name: saved.name,
+        folder: saved.folder,
+        dirty: false,
+        sets: this.readSets(),
+        message: `Saved ${saved.manifest.slices.length} slices to ${saved.folder}`,
+      })
+    } catch (error) {
+      this.set({
+        saveName: undefined,
+        message: `Couldn't save: ${(error as Error).message}`,
+      })
+    }
+  }
+}
+
+export type Action =
+  | 'record'
+  | 'playStop'
+  | 'playTake'
+  | `slice${number}`
+  | 'left'
+  | 'right'
+  | 'leftFar'
+  | 'rightFar'
+  | 'home'
+  | 'end'
+  | 'previousMarker'
+  | 'nextMarker'
+  | 'zoomIn'
+  | 'zoomOut'
+  | 'addMarker'
+  | 'removeMarker'
+  | 'detect'
+  | 'sensitivityDown'
+  | 'sensitivityUp'
+  | 'even'
+  | 'clear'
+  | 'trimIn'
+  | 'trimOut'
+  | 'autoTrim'
+  | 'wholeTake'
+  | 'normalize'
+  | 'takeBack'
+  | 'save'
+  | 'open'
+  | 'up'
+  | 'down'
+  | 'choose'
+  | 'switchScreen'
+  | 'help'
+  | 'silence'
+  | 'quit'
+
+const NOT_CHOP = new Set<Action>([
+  'record',
+  'open',
+  'up',
+  'down',
+  'choose',
+  'switchScreen',
+  'help',
+  'silence',
+  'quit',
+])
+
+const isChopAction = (action: Action) => !NOT_CHOP.has(action)

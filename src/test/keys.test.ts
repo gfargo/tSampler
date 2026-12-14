@@ -1,0 +1,83 @@
+import test from 'ava'
+import type { Key } from 'ink'
+import { keyClashes } from '@gfargo/tsoundkit/keymap'
+import { actionFor, HELP_SECTIONS, OWN, SHARED } from '../ui/keys.js'
+
+const key = (change: Partial<Key> = {}): Key => ({
+  upArrow: false,
+  downArrow: false,
+  leftArrow: false,
+  rightArrow: false,
+  pageDown: false,
+  pageUp: false,
+  home: false,
+  end: false,
+  return: false,
+  escape: false,
+  ctrl: false,
+  shift: false,
+  tab: false,
+  backspace: false,
+  delete: false,
+  meta: false,
+  super: false,
+  hyper: false,
+  capsLock: false,
+  numLock: false,
+  ...change,
+})
+
+test('the shared keys do what they do in the other apps', (t) => {
+  t.is(actionFor('', key({ return: true }), 'chop'), 'record')
+  t.is(actionFor(' ', key(), 'chop'), 'playStop')
+  t.is(actionFor('', key({ backspace: true }), 'chop'), 'takeBack')
+  t.is(actionFor('\\', key(), 'chop'), 'clear')
+  t.is(actionFor('?', key({ shift: true }), 'chop'), 'help')
+  t.is(actionFor('', key({ escape: true }), 'chop'), 'silence')
+  t.is(actionFor('c', key({ ctrl: true }), 'chop'), 'quit')
+})
+
+test('tSampler’s own keys', (t) => {
+  t.is(actionFor('1', key(), 'chop'), 'slice1')
+  t.is(actionFor('0', key(), 'chop'), 'slice10')
+  t.is(actionFor('t', key(), 'chop'), 'detect')
+  t.is(actionFor('m', key(), 'chop'), 'addMarker')
+  t.is(actionFor('z', key(), 'chop'), 'autoTrim')
+  t.is(actionFor('Z', key({ shift: true }), 'chop'), 'wholeTake')
+  t.is(actionFor('', key({ leftArrow: true }), 'chop'), 'left')
+  t.is(
+    actionFor('', key({ rightArrow: true, shift: true }), 'chop'),
+    'rightFar'
+  )
+  t.is(actionFor('', key({ home: true }), 'chop'), 'home')
+  t.is(actionFor('-', key(), 'chop'), 'zoomOut')
+  t.is(actionFor('=', key(), 'chop'), 'zoomIn')
+  t.is(actionFor('', key({ tab: true }), 'chop'), 'switchScreen')
+  t.is(actionFor('q', key(), 'chop'), undefined)
+})
+
+test('in the list of sets, arrows and Enter choose', (t) => {
+  t.is(actionFor('', key({ upArrow: true }), 'open'), 'up')
+  t.is(actionFor('', key({ return: true }), 'open'), 'choose')
+  t.is(actionFor('', key({ escape: true }), 'open'), 'silence')
+})
+
+test('key releases do nothing', (t) => {
+  t.is(actionFor('t', key({ eventType: 'release' }), 'chop'), undefined)
+})
+
+test('no two actions share a key', (t) => {
+  const own = Object.fromEntries(
+    OWN.map((each) => [each.action, { keys: each.keys, label: each.label }])
+  )
+  t.deepEqual(keyClashes({ ...SHARED, ...own }), [])
+})
+
+test('the help names every key with a label', (t) => {
+  for (const [, rows] of HELP_SECTIONS) {
+    for (const [keys, label] of rows) {
+      t.not(keys, '')
+      t.not(label, '')
+    }
+  }
+})

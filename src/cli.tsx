@@ -1,0 +1,259 @@
+#!/usr/bin/env node
+import fs from 'node:fs'
+import path from 'node:path'
+import process from 'node:process'
+import { render } from 'ink'
+import { KITTY_KEYBOARD } from '@gfargo/tsoundkit/keys'
+import { commandProblem, isOnPath } from '@gfargo/tsoundkit/players'
+import {
+  MAX_RECORD_SECONDS,
+  parseRecorder,
+  recorders,
+  startRecording,
+  unavailableRecorder,
+} from '@gfargo/tsoundkit/record'
+import {
+  isSliceSet,
+  listSliceSets,
+  loadTake,
+  SLICES_DIR_VARIABLE,
+  slicesDirectory,
+} from '@gfargo/tsoundkit/slices'
+import meow from 'meow'
+import React from 'react'
+import { APP_NAME, openOutput } from './audio/output.js'
+import { FLAGS } from './flags.js'
+import { Sampler } from './sampler.js'
+import App from './ui/app.js'
+import { HELP_SECTIONS } from './ui/keys.js'
+
+const recorderNames = [
+  ...new Set(
+    [
+      ...recorders(process.platform),
+      ...recorders('linux'),
+      ...recorders('darwin'),
+    ].map((recorder) => recorder.name)
+  ),
+]
+
+/* eslint-disable unicorn/no-incorrect-template-string-interpolation -- the help shows literal {rate} placeholders */
+const cli = meow(
+  `
+  Usage
+    $ tsampler                Record from the mic and cut the take into slices
+    $ tsampler <file.wav>     Cut up a WAV file
+    $ tsampler <set>          Open a saved set (its name or folder) to cut again
+    $ tsampler list           List the saved sets
+
+  Options
+    --input, -i         Recorder to use: ${recorderNames.join(', ')}
+    --record-command    Custom command that records raw 16-bit audio to stdout,
+                        e.g. "arecord -D hw:1 -t raw -f S16_LE -r {rate} -c {channels}"
+    --output            Sound output to use: pacat, aplay, sox, ffplay, ..., or none
+    --stream            Custom command that plays raw audio from stdin,
+                        e.g. "pacat --raw --rate={rate} --channels={channels}"
+    --latency           Output latency in seconds
+    --rate              Sample rate to record at (default 44100)
+    --max               Longest recording in seconds (default ${MAX_RECORD_SECONDS})
+    --folder            Where slice sets are saved (default: ${slicesDirectory()},
+                        or the ${SLICES_DIR_VARIABLE} environment variable)
+
+  Recording
+    tSampler records through a program on your PATH: parecord or arecord on
+    Linux, SoX (rec) or FFmpeg anywhere. Install SoX for the easiest start:
+    brew install sox, apt install sox, or winget install sox.
+
+  Slices
+    S saves the take and its slices in a folder of their own: take.wav,
+    01.wav, 02.wav, ... and slices.json, in the folder every tSoundKit app
+    shares, ready for the other apps to use.
+${HELP_SECTIONS.map(
+  ([title, keys]) =>
+    `\n  Keys: ${title.toLowerCase()}\n${keys
+      .map(([key, what]) => `    ${key.padEnd(20)}${what}`)
+      .join('\n')}`
+).join('\n')}
+`,
+  {
+    importMeta: import.meta,
+    flags: FLAGS,
+  }
+)
+/* eslint-enable unicorn/no-incorrect-template-string-interpolation -- end of help text */
+
+const fail = (message: string): never => {
+  console.error(message)
+  process.exit(1)
+}
+
+const { flags } = cli
+const directory = path.resolve(flags.folder ?? slicesDirectory())
+
+if (
+  !Number.isSafeInteger(flags.rate) ||
+  flags.rate < 8000 ||
+  flags.rate > 192_000
+) {
+  fail('--rate needs a sample rate from 8000 to 192000')
+}
+
+if (
+  flags.max !== undefined &&
+  !(
+    Number.isFinite(flags.max) &&
+    flags.max > 0 &&
+    flags.max <= MAX_RECORD_SECONDS
+  )
+) {
+  fail(`--max needs a number of seconds up to ${MAX_RECORD_SECONDS}`)
+}
+
+if (
+  flags.latency !== undefined &&
+  !(Number.isFinite(flags.latency) && flags.latency >= 0 && flags.latency <= 2)
+) {
+  fail('--latency needs a number of seconds from 0 to 2')
+}
+
+const problem =
+  commandProblem('--stream', flags.stream) ??
+  commandProblem('--record-command', flags.recordCommand)
+if (problem !== undefined) {
+  fail(problem)
+}
+
+if (cli.input[0] === 'list') {
+  const sets = listSliceSets(directory)
+  if (sets.length === 0) {
+    console.log(`No saved sets in ${directory}`)
+  }
+
+  for (const set of sets) {
+    console.log(`${set.name}\t${set.slices} slices\t${set.folder}`)
+  }
+
+  process.exit(0)
+}
+
+if (cli.input.length > 1) {
+  fail('tsampler takes one WAV file or saved set. Run tsampler --help.')
+}
+
+// The recorders to try: a custom command, the one named, or all of them.
+const known = recorders(process.platform, APP_NAME)
+let chosen = known
+if (flags.recordCommand !== undefined) {
+  const custom = parseRecorder(flags.recordCommand)
+  if (!custom) {
+    fail('--record-command needs a command')
+  }
+
+  chosen = [custom!]
+} else if (flags.input !== undefined) {
+  const unavailable = unavailableRecorder(flags.input, {
+    appName: APP_NAME,
+    known,
+  })
+  if (unavailable !== undefined) {
+    fail(unavailable)
+  }
+
+  chosen = known.filter((recorder) => recorder.name === flags.input)
+}
+
+const notices: string[] = []
+if (chosen.every((recorder) => !isOnPath(recorder.command))) {
+  notices.push(
+    'No recorder is installed, so Enter can’t record. Open a WAV file instead, or see --help.'
+  )
+}
+
+const opening = cli.input[0]
+/**
+The folder of a saved set the word names, by its folder or its name.
+*/
+const setFolder = (word: string): string | undefined => {
+  if (isSliceSet(path.resolve(word))) {
+    return path.resolve(word)
+  }
+
+  const named = path.join(directory, word)
+  return !fs.existsSync(word) && isSliceSet(named) ? named : undefined
+}
+
+const { output, problem: soundProblem } = await openOutput({
+  prefer: flags.output,
+  streamCommand: flags.stream,
+  latency: flags.latency,
+})
+if (soundProblem !== undefined) {
+  notices.push(soundProblem)
+}
+
+// The screen, once it is open, for Ctrl+C to close.
+const opened: { screen?: ReturnType<typeof render> } = {}
+const sampler = new Sampler({
+  player: output.player,
+  soundOn: output.kind === 'stream',
+  directory,
+  async startRecording({ onLevel, onEnd }) {
+    return startRecording({
+      appName: APP_NAME,
+      sampleRate: flags.rate,
+      maxSeconds: flags.max,
+      recorders: chosen,
+      onLevel,
+      onEnd,
+    })
+  },
+  onQuit() {
+    opened.screen?.unmount()
+  },
+})
+
+if (opening !== undefined) {
+  const folder = setFolder(opening)
+  if (folder === undefined) {
+    try {
+      sampler.setTake(
+        loadTake(opening),
+        path.basename(opening, path.extname(opening))
+      )
+    } catch (error) {
+      output.close()
+      fail(`Can't open ${opening}: ${(error as Error).message}`)
+    }
+  } else {
+    const openProblem = sampler.openSet(folder)
+    if (openProblem !== undefined) {
+      output.close()
+      fail(openProblem)
+    }
+  }
+}
+
+// Ink asks the terminal about key-release support as it starts; raw mode
+// first keeps the answer off the screen.
+if (process.stdin.isTTY) {
+  process.stdin.setRawMode(true)
+}
+
+opened.screen = render(
+  <App
+    sampler={sampler}
+    outputName={output.name}
+    soundOn={output.kind === 'stream'}
+    directory={directory}
+    notice={notices.length > 0 ? notices.join(' ') : undefined}
+  />,
+  {
+    alternateScreen: true,
+    exitOnCtrlC: false,
+    kittyKeyboard: KITTY_KEYBOARD,
+  }
+)
+await opened.screen.waitUntilExit()
+await sampler.close()
+output.close()
+process.exit(0)

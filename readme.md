@@ -1,0 +1,160 @@
+# tSampler ✂️
+
+[![npm](https://img.shields.io/npm/v/@gfargo/tsampler)](https://www.npmjs.com/package/@gfargo/tsampler)
+[![Node.js 22+](https://img.shields.io/badge/node-%3E%3D22-339933?logo=node.js&logoColor=white)](https://nodejs.org)
+[![Built with Ink](https://img.shields.io/badge/built%20with-Ink-7c3aed)](https://github.com/vadimdemedes/ink)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
+A sampler for your terminal, built with TypeScript, React and [Ink](https://github.com/vadimdemedes/ink).
+
+Record a take from your mic, or open a WAV file, trim it, and chop it into slices: by hand, at every hit, or into equal parts. Play the slices from the number keys while you cut, then save them as WAV files in a folder the other [tSoundKit](https://github.com/gfargo/tSoundKit) apps share.
+
+![tSampler playing slice 6 of a drum loop cut at every hit](media/tsampler-playing.png)
+
+- **Mic recording** through SoX, FFmpeg, `parecord` or `arecord`, with a level meter and a clip warning
+- **Silence trimmed for you** at both ends of a take, with your own start and end a key away
+- **Cut at every hit**, with a sensitivity you can turn up and down, or into 2, 4, 8 or 16 equal slices
+- **Cut by hand** with a cursor that snaps to the nearest zero crossing, so slices don't click
+- **Play any slice** from `1`–`0` or under the cursor, with the playing slice lit up in the wave
+- **Saved sets** of `take.wav`, `01.wav`, `02.wav`… and a `slices.json` you can open again to recut
+- **Undo** for every cut, trim and level change
+
+## Install
+
+tSampler needs Node.js 22 or newer.
+
+```bash
+npx @gfargo/tsampler
+# or
+npm install --global @gfargo/tsampler
+tsampler
+```
+
+To record, install [SoX](https://sourceforge.net/projects/sox/) (`brew install sox`, `apt install sox` or `winget install sox`). See [Recording](#recording).
+
+## Using it
+
+```bash
+tsampler                # record from the mic
+tsampler loop.wav       # cut up a WAV file
+tsampler drum-loop      # open a saved set to cut again, by name or folder
+tsampler list           # list the saved sets
+```
+
+### Recording
+
+Press `Enter` to start recording and `Enter` again to stop. The meter shows the level as you go and holds the loudest point, and tells you if the take clipped. A take is at most ten minutes, or what you set with `--max`.
+
+![The Record screen while a take comes in](media/tsampler-recording.png)
+
+When you stop, tSampler trims the silence from both ends and opens the take on the Chop screen. `Tab` goes back and forth between the two screens, and the Record screen lists the sets you've saved.
+
+### Chopping
+
+![A drum loop cut into fifteen slices at each hit](media/tsampler-chop.png)
+
+The wave fills the screen, with each slice in its own color and its number above where it starts. Parts outside the trim are dimmed.
+
+| Keys                | What they do                                               |
+| ------------------- | ---------------------------------------------------------- |
+| `Space`             | Play the slice under the cursor, or stop                   |
+| `1`–`9`, `0`        | Play slice 1 to 10                                         |
+| `P`                 | Play the whole trimmed take                                |
+| `←` `→` (`Shift`)   | Move the cursor (further)                                  |
+| `Home` `End`        | Go to the start or end                                     |
+| `[` `]`             | Jump to the previous or next marker                        |
+| `-` `=`             | Zoom out or in around the cursor                           |
+| `M` / `X`           | Cut at the cursor / remove the nearest cut                 |
+| `T`                 | Cut at every hit                                           |
+| `,` `.`             | Fewer or more hits (after `T`)                             |
+| `E`                 | Cut into 4 equal slices; again for 8, 16 and 2             |
+| `\`                 | Clear every cut                                            |
+| `I` / `O`           | Start or end the take at the cursor                        |
+| `Z` / `Shift+Z`     | Trim the silence at both ends / keep the whole take        |
+| `N`                 | Make it louder, up to just under full scale; again to undo |
+| `Backspace`         | Take back the last change                                  |
+| `S`                 | Save the slices                                            |
+| `L`                 | Load a saved set                                           |
+| `Tab`               | Switch between Record and Chop                             |
+| `Esc`               | Stop the sound, or go back                                 |
+| `?`                 | Show every key                                             |
+| `Ctrl+Z` / `Ctrl+C` | Suspend / quit                                             |
+
+If you try to record, load or quit with slices you haven't saved, tSampler asks first: press the same key again to go on, or `S` to save.
+
+### Saving and loading
+
+`S` asks for a name (a new take is named for when you recorded it) and saves a folder of its own:
+
+```text
+drum-loop/
+  take.wav       the whole take, as recorded
+  01.wav         each slice, trimmed and at the level you set
+  02.wav
+  ...
+  slices.json    where the trim and the cuts are, so you can open it to recut
+```
+
+Sets are kept in one folder that every tSoundKit app shares: `~/.config/tsoundkit/slices` on Linux, `~/Library/Application Support/tsoundkit/slices` on macOS and `%APPDATA%\tsoundkit\slices` on Windows. Set `TSOUNDKIT_SLICES_DIR` to an absolute path, or pass `--folder`, to keep them somewhere else.
+
+Saving under the name of the set you opened replaces it. Any other name that's taken gets a number added, so nothing is overwritten by accident.
+
+![Loading a saved set](media/tsampler-load.png)
+
+## Options
+
+| Option             | What it does                                                             |
+| ------------------ | ------------------------------------------------------------------------ |
+| `--input`, `-i`    | Recorder to use: `parecord`, `arecord`, `sox`, `ffmpeg` or `ffmpeg-alsa` |
+| `--record-command` | Your own command that records raw 16-bit little-endian audio to stdout   |
+| `--output`         | Sound output to use (`pacat`, `aplay`, `sox`, `ffplay`, …), or `none`    |
+| `--stream`         | Your own command that plays raw 16-bit little-endian audio from stdin    |
+| `--latency`        | Output latency in seconds                                                |
+| `--rate`           | Sample rate to record at, 8000 to 192000 (default 44100)                 |
+| `--max`            | Longest recording in seconds, up to 600                                  |
+| `--folder`         | Where sets are saved and loaded                                          |
+
+`{rate}` and `{channels}` in a custom command are filled in for you:
+
+```bash
+tsampler --record-command "arecord -D hw:1 -t raw -f S16_LE -r {rate} -c {channels}"
+tsampler --stream "pacat --raw --format=s16le --rate={rate} --channels={channels}"
+```
+
+## Recording tools
+
+tSampler records through a program on your `PATH` and tries them in this order:
+
+- Linux: `parecord` (PulseAudio and PipeWire), `arecord` (ALSA), `rec` from SoX, then FFmpeg through PulseAudio or ALSA
+- macOS: `rec` from SoX, then FFmpeg's AVFoundation input
+- Windows: SoX
+
+Each records the system's default input. To pick another mic, use `--record-command`. On macOS the first recording asks for permission to use the microphone, for the terminal you run tSampler in.
+
+If none is installed, tSampler says so when it starts, and still opens WAV files and saved sets.
+
+## Sound
+
+Playback streams to one player, like the other tSoundKit apps: `pacat` or `aplay` on Linux, or `play` from SoX or `ffplay` anywhere. Without one, the header shows "sound: off" and you can still cut and save.
+
+## Development
+
+```bash
+yarn install
+yarn build    # compile to dist
+yarn dev      # recompile on change
+yarn test     # build, then run the tests
+yarn lint     # prettier and xo
+```
+
+- Recording, trimming, finding hits, cutting and saving slice sets come from [tSoundKit](https://github.com/gfargo/tSoundKit) (`@gfargo/tsoundkit/record` and `@gfargo/tsoundkit/slices`), so any of the apps can use them.
+- `src/sampler.ts` is the sampler itself, with no UI: the Ink app in `src/ui` only renders its state and sends it keys.
+- `src/audio` holds the slice player and the sound output.
+
+## Releasing
+
+Releases are made by [release-please](https://github.com/googleapis/release-please) from [Conventional Commits](https://www.conventionalcommits.org/) on `main`. It keeps a release pull request open that bumps the version and updates `changelog.md`. Merging that pull request tags the release and stages it on npm from GitHub Actions, with provenance. It goes live once a maintainer approves it under Staged Packages on npmjs.com.
+
+## License
+
+MIT © gfargo

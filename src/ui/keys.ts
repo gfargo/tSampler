@@ -1,0 +1,253 @@
+import type { Key } from 'ink'
+import {
+  actionFor as sharedActionFor,
+  formatBinding,
+  keyMap,
+  matchesBinding,
+  type ActionKeys,
+  type KeyBinding,
+  type SharedAction,
+} from '@gfargo/tsoundkit/keymap'
+import { normalizeKey } from '@gfargo/tsoundkit/keys'
+import type { Action, Screen } from '../sampler.js'
+
+/**
+The keys tSampler shares with tPiano, tDrums and tBand, so Enter records,
+Space plays, Backspace takes back and ? shows the help in all of them.
+tSampler has no tempo, click, grid or MIDI, so those keys are its own here.
+*/
+export const SHARED: Partial<Record<SharedAction, ActionKeys>> = keyMap({
+  record: { label: 'Record / stop recording' },
+  playStop: { label: 'Play the slice under the cursor / stop' },
+  takeBackNote: { label: 'Take back the last change' },
+  takeBackLayer: undefined,
+  clear: { label: 'Clear every marker' },
+  tempoDown: undefined,
+  tempoUp: undefined,
+  tapTempo: undefined,
+  click: undefined,
+  quantize: undefined,
+  exportMidi: undefined,
+  silence: { label: 'Stop the sound, or go back' },
+})
+
+const SHARED_ACTIONS: Partial<Record<SharedAction, Action>> = {
+  record: 'record',
+  playStop: 'playStop',
+  takeBackNote: 'takeBack',
+  clear: 'clear',
+  help: 'help',
+  silence: 'silence',
+  quit: 'quit',
+}
+
+/**
+TSampler's own keys. Shift only matters where it is given.
+*/
+export const OWN: ReadonlyArray<{
+  action: Action
+  keys: readonly KeyBinding[]
+  label: string
+}> = [
+  { action: 'playTake', keys: [{ char: 'p' }], label: 'Play the trimmed take' },
+  { action: 'left', keys: [{ name: 'left', shift: false }], label: '' },
+  { action: 'right', keys: [{ name: 'right', shift: false }], label: '' },
+  { action: 'leftFar', keys: [{ name: 'left', shift: true }], label: '' },
+  { action: 'rightFar', keys: [{ name: 'right', shift: true }], label: '' },
+  {
+    action: 'previousMarker',
+    keys: [{ char: '[' }],
+    label: 'Jump to the previous marker',
+  },
+  {
+    action: 'nextMarker',
+    keys: [{ char: ']' }],
+    label: 'Jump to the next marker',
+  },
+  { action: 'zoomOut', keys: [{ char: '-' }], label: 'Zoom out' },
+  { action: 'zoomIn', keys: [{ char: '=' }], label: 'Zoom in' },
+  {
+    action: 'addMarker',
+    keys: [{ char: 'm' }],
+    label: 'Cut here (add a marker)',
+  },
+  {
+    action: 'removeMarker',
+    keys: [{ char: 'x' }],
+    label: 'Remove the nearest marker',
+  },
+  {
+    action: 'detect',
+    keys: [{ char: 't' }],
+    label: 'Cut at every hit (transients)',
+  },
+  {
+    action: 'sensitivityDown',
+    keys: [{ char: ',' }],
+    label: 'Fewer hits',
+  },
+  { action: 'sensitivityUp', keys: [{ char: '.' }], label: 'More hits' },
+  {
+    action: 'even',
+    keys: [{ char: 'e' }],
+    label: 'Cut into equal slices (4, 8, 16, 2)',
+  },
+  {
+    action: 'trimIn',
+    keys: [{ char: 'i' }],
+    label: 'Start the take here',
+  },
+  { action: 'trimOut', keys: [{ char: 'o' }], label: 'End the take here' },
+  {
+    action: 'autoTrim',
+    keys: [{ char: 'z', shift: false, ctrl: false }],
+    label: 'Trim the silence at both ends',
+  },
+  {
+    action: 'wholeTake',
+    keys: [{ char: 'z', shift: true }],
+    label: 'Keep the whole take',
+  },
+  {
+    action: 'normalize',
+    keys: [{ char: 'n' }],
+    label: 'Make it louder / as recorded',
+  },
+  { action: 'save', keys: [{ char: 's' }], label: 'Save the slices' },
+  { action: 'open', keys: [{ char: 'l' }], label: 'Load a saved set' },
+  {
+    action: 'switchScreen',
+    keys: [{ name: 'tab' }],
+    label: 'Switch between Record and Chop',
+  },
+]
+
+const SLICE_KEYS = '1234567890'
+
+/**
+What a key press means on `screen`, or undefined.
+*/
+export const actionFor = (
+  input: string,
+  key: Key,
+  screen: Screen
+): Action | undefined => {
+  if (key.eventType === 'release') {
+    return undefined
+  }
+
+  if (screen === 'open') {
+    if (key.upArrow) {
+      return 'up'
+    }
+
+    if (key.downArrow) {
+      return 'down'
+    }
+
+    if (key.return) {
+      return 'choose'
+    }
+  }
+
+  if (key.home) {
+    return 'home'
+  }
+
+  if (key.end) {
+    return 'end'
+  }
+
+  const shared = sharedActionFor(SHARED, input, key)
+  if (shared !== undefined) {
+    return SHARED_ACTIONS[shared]
+  }
+
+  const press = normalizeKey(input, key, { keepDelete: true })
+  const slot = SLICE_KEYS.indexOf(press.char)
+  if (
+    slot !== -1 &&
+    press.name === undefined &&
+    !press.shift &&
+    !press.ctrl &&
+    !press.meta
+  ) {
+    return `slice${slot + 1}`
+  }
+
+  for (const own of OWN) {
+    if (own.keys.some((binding) => matchesBinding(binding, press))) {
+      return own.action
+    }
+  }
+
+  return undefined
+}
+
+const keysOf = (action: Action): string => {
+  const own = OWN.find((each) => each.action === action)
+  return own ? own.keys.map((binding) => formatBinding(binding)).join(', ') : ''
+}
+
+const shared = (action: SharedAction): readonly [string, string] => {
+  const keys = SHARED[action]!
+  return [
+    keys.keys.map((binding) => formatBinding(binding)).join(', '),
+    keys.label,
+  ]
+}
+
+const own = (action: Action): readonly [string, string] => [
+  keysOf(action),
+  OWN.find((each) => each.action === action)!.label,
+]
+
+/**
+Every key, grouped, for the help screen and `--help`.
+*/
+export const HELP_SECTIONS: ReadonlyArray<
+  readonly [string, ReadonlyArray<readonly [string, string]>]
+> = [
+  [
+    'Record and play',
+    [
+      shared('record'),
+      shared('playStop'),
+      ['1–9, 0', 'Play slice 1–10'],
+      own('playTake'),
+      shared('silence'),
+    ],
+  ],
+  [
+    'Move',
+    [
+      ['← →', 'Move the cursor (Shift: further)'],
+      ['Home, End', 'Go to the start / end'],
+      ['[ ]', 'Previous / next marker'],
+      ['- =', 'Zoom out / in'],
+    ],
+  ],
+  [
+    'Cut',
+    [
+      own('addMarker'),
+      own('removeMarker'),
+      own('detect'),
+      [', .', 'Fewer / more hits'],
+      own('even'),
+      shared('clear'),
+      shared('takeBackNote'),
+    ],
+  ],
+  [
+    'Trim and level',
+    [
+      ['I, O', 'Start / end the take here'],
+      own('autoTrim'),
+      own('wholeTake'),
+      own('normalize'),
+    ],
+  ],
+  ['Files', [own('save'), own('open'), own('switchScreen')]],
+  ['App', [shared('help'), shared('suspend'), shared('quit')]],
+]

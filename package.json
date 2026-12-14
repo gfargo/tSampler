@@ -1,0 +1,70 @@
+{
+  "name": "@gfargo/tsampler",
+  "version": "0.0.0",
+  "description": "A sampler for your terminal: record from the mic or open a WAV, trim it, cut it into slices by hand or at each hit, and save them as WAV files. Built with React and Ink.",
+  "license": "MIT",
+  "repository": "github:gfargo/tSampler",
+  "homepage": "https://github.com/gfargo/tSampler#readme",
+  "bugs": "https://github.com/gfargo/tSampler/issues",
+  "author": "gfargo <ghfargo@gmail.com>",
+  "type": "module",
+  "bin": {
+    "tsampler": "./dist/bin.js"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "prestart": "yarn build",
+    "start": "node dist/bin.js",
+    "build": "tsc",
+    "dev": "tsc --watch",
+    "prepack": "yarn build",
+    "lint": "prettier --check . && xo",
+    "lint:fix": "prettier --write . && xo --fix",
+    "pretest": "yarn build",
+    "test": "ava"
+  },
+  "files": [
+    "dist",
+    "!dist/test",
+    "changelog.md"
+  ],
+  "keywords": [
+    "sampler",
+    "slicer",
+    "chop",
+    "samples",
+    "microphone",
+    "terminal",
+    "cli",
+    "tui",
+    "ink",
+    "react",
+    "music"
+  ],
+  "dependencies": {
+    "@gfargo/tsoundkit": "^0.10.0",
+    "ink": "^8.0.0",
+    "meow": "^14.1.0",
+    "react": "^19.3.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22",
+    "@types/react": "^19.3.0",
+    "ava": "^8.6.0",
+    "eslint-config-xo-react": "^0.34.0",
+    "ink-testing-library": "^4.0.0",
+    "prettier": "^3.10.0",
+    "typescript": "^6.0.3",
+    "xo": "^5.0.1"
+  },
+  "ava": {
+    "files": [
+      "dist/**/*.test.js"
+    ]
+  }
+}

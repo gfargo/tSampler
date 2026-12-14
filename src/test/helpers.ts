@@ -1,0 +1,144 @@
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import type {
+  RecordingEnd,
+  Recording,
+  StartedRecording,
+} from '@gfargo/tsoundkit/record'
+import type { Playing, PlayOptions } from '../audio/player.js'
+import {
+  Sampler,
+  type SamplerOptions,
+  type StartRecording,
+} from '../sampler.js'
+
+export const RATE = 8000
+
+/**
+A take with a short noisy hit at each time, in seconds, and silence
+between, at `RATE`.
+*/
+export const hits = (
+  times: readonly number[],
+  seconds = 2,
+  level = 0.5
+): Float32Array => {
+  const data = new Float32Array(Math.round(seconds * RATE))
+  let seed = 7
+  const noise = () => {
+    seed = (seed * 1_103_515_245 + 12_345) % 2_147_483_648
+    return seed / 1_073_741_824 - 1
+  }
+
+  for (const time of times) {
+    const start = Math.round(time * RATE)
+    for (let index = 0; index < RATE * 0.08; index++) {
+      if (start + index < data.length) {
+        data[start + index] = noise() * level * Math.exp(-index / (RATE * 0.02))
+      }
+    }
+  }
+
+  return data
+}
+
+export class FakePlayer {
+  readonly sampleRate = RATE
+  played: Array<{ sound: Float32Array; options: PlayOptions }> = []
+  stops = 0
+  current: Playing | undefined
+
+  get playing(): Playing | undefined {
+    return this.current
+  }
+
+  play(sound: Float32Array, options: PlayOptions = {}): void {
+    this.played.push({ sound, options })
+    this.current = { label: options.label ?? '', frame: options.origin ?? 0 }
+  }
+
+  stop(): void {
+    this.stops++
+    this.current = undefined
+  }
+}
+
+/**
+A recorder stand-in: `start` answers with a recording that returns `data`
+when stopped, or with `problems` when there is no data.
+*/
+export class FakeRecorder {
+  started = 0
+  stopped = 0
+  callbacks: Parameters<StartRecording>[0] | undefined
+
+  constructor(
+    public data: Float32Array | undefined,
+    public problems: string[] = []
+  ) {}
+
+  start: StartRecording = async (callbacks) => {
+    this.started++
+    this.callbacks = callbacks
+    const { data } = this
+    if (!data) {
+      return {
+        recording: undefined,
+        problems: this.problems,
+        failures: [],
+        unavailable: [],
+      } satisfies StartedRecording
+    }
+
+    let end: RecordingEnd | undefined
+    const recording: Recording = {
+      recorder: 'fake',
+      sampleRate: RATE,
+      seconds: 0,
+      peak: 0,
+      maxPeak: Math.max(
+        ...data.slice(0, 1000).map((value) => Math.abs(value)),
+        0
+      ),
+      get end() {
+        return end
+      },
+      stop: async () => {
+        this.stopped++
+        end ??= { kind: 'stopped' }
+        return data
+      },
+    }
+    return { recording, problems: [], failures: [], unavailable: [] }
+  }
+}
+
+export const temporaryDirectory = () =>
+  fs.mkdtempSync(path.join(os.tmpdir(), 'tsampler-'))
+
+export const makeSampler = (
+  options: Partial<SamplerOptions> & { recorder?: FakeRecorder } = {}
+) => {
+  const player = new FakePlayer()
+  const recorder = options.recorder ?? new FakeRecorder(hits([0.5, 1, 1.5]))
+  const directory = options.directory ?? temporaryDirectory()
+  let quits = 0
+  const sampler = new Sampler({
+    player,
+    startRecording: recorder.start,
+    directory,
+    now: () => new Date(2026, 11, 14, 21, 30),
+    onQuit() {
+      quits++
+    },
+    ...options,
+  })
+  sampler.setColumns(80)
+  return { sampler, player, recorder, directory, quits: () => quits }
+}
+
+export const delay = async (ms = 0) =>
+  new Promise((resolve) => {
+    setTimeout(resolve, ms)
+  })

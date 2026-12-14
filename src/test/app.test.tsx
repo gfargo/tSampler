@@ -1,0 +1,145 @@
+import { stripVTControlCharacters } from 'node:util'
+import test from 'ava'
+import { render } from 'ink-testing-library'
+import React from 'react'
+import App, { MIN_COLUMNS, MIN_ROWS } from '../ui/app.js'
+import { columnOf, sliceNumberRow, waveformRows } from '../ui/waveform.js'
+import { delay, hits, makeSampler, RATE } from './helpers.js'
+
+const strip = (text = '') => stripVTControlCharacters(text)
+
+const renderApp = (
+  size?: { columns: number; rows: number },
+  options: Parameters<typeof makeSampler>[0] = {}
+) => {
+  const made = makeSampler(options)
+  const app = render(
+    <App
+      soundOn
+      sampler={made.sampler}
+      outputName="pacat"
+      directory={made.directory}
+      size={size ?? { columns: 80, rows: 24 }}
+    />
+  )
+  return { ...made, ...app }
+}
+
+test('it opens on the Record screen', (t) => {
+  const { lastFrame, unmount } = renderApp()
+  const frame = strip(lastFrame())
+  t.regex(frame, /tSampler {2}Record/v)
+  t.regex(frame, /Press Enter to record from the mic/v)
+  t.regex(frame, /sound: pacat/v)
+  t.regex(frame, /None yet\. S saves slices to /v)
+  unmount()
+})
+
+test('a take shows as a wave with numbered slices', async (t) => {
+  const { sampler, lastFrame, stdin, unmount } = renderApp()
+  sampler.setTake({ data: hits([0.5, 1, 1.5]), sampleRate: RATE }, 'loop')
+  await delay(20)
+  stdin.write('t')
+  await delay(20)
+  const frame = strip(lastFrame())
+  t.regex(frame, /Chop {2}loop \(not saved\)/v)
+  t.regex(frame, /▼1.+▼2.+▼3/v)
+  t.regex(frame, /█/v)
+  t.regex(frame, /slice 1 of 3: 0\.\d\d s–1\.\d\d s/v)
+  t.regex(frame, /Found 3 hits at 50%/v)
+  unmount()
+})
+
+test('S shows the name being typed', async (t) => {
+  const { sampler, lastFrame, stdin, unmount } = renderApp()
+  sampler.setTake({ data: hits([0.5]), sampleRate: RATE })
+  await delay(20)
+  stdin.write('s')
+  await delay(20)
+  stdin.write('x')
+  await delay(20)
+  t.regex(strip(lastFrame()), /Save as: take-20261214-2130x/v)
+  t.is(sampler.getState().saveName, 'take-20261214-2130x')
+  unmount()
+})
+
+test('? shows every key', async (t) => {
+  const { lastFrame, stdin, unmount } = renderApp({ columns: 100, rows: 30 })
+  stdin.write('?')
+  await delay(20)
+  const frame = strip(lastFrame())
+  t.regex(frame, /Cut at every hit/v)
+  t.regex(frame, /Save the slices/v)
+  unmount()
+})
+
+test('the meter shows while recording', async (t) => {
+  const { lastFrame, stdin, recorder, sampler, unmount } = renderApp()
+  stdin.write('\r')
+  await delay(20)
+  recorder.callbacks!.onLevel(0.5, 2.5)
+  sampler.tick()
+  await delay(20)
+  const frame = strip(lastFrame())
+  t.regex(frame, /● Recording with fake {3}2\.50 s/v)
+  t.regex(frame, /-6 dB/v)
+  t.regex(frame, /Press Enter to stop/v)
+  unmount()
+})
+
+test('a small window asks for more room', (t) => {
+  const { lastFrame, unmount } = renderApp({
+    columns: MIN_COLUMNS - 1,
+    rows: MIN_ROWS,
+  })
+  t.regex(strip(lastFrame()), /tSampler needs a bigger window/v)
+  unmount()
+})
+
+test('the wave is mirrored, dim outside the trim, the cursor reversed', (t) => {
+  const data = new Float32Array(100).fill(0.5)
+  const rows = waveformRows({
+    data,
+    view: { start: 0, end: 100 },
+    columns: 10,
+    rows: 4,
+    trim: { start: 20, end: 100 },
+    slices: [
+      { start: 20, end: 60 },
+      { start: 60, end: 100 },
+    ],
+    cursor: 50,
+  })
+  t.is(rows.length, 4)
+  const text = rows.map((row) => row.map((segment) => segment.text).join(''))
+  // Half of full scale draws as 0.5 ** 0.6 ≈ 0.66 of 2 rows each side:
+  // one full row and a half row each way.
+  t.deepEqual(text, [
+    '▄'.repeat(10),
+    '██████████',
+    '██████████',
+    '▀'.repeat(10),
+  ])
+  const styles = rows[1]!.flatMap((segment) =>
+    [...segment.text].map(() => segment.style)
+  )
+  t.true(styles[0]!.dim)
+  t.is(styles[2]!.color, 'cyan')
+  t.true(styles[5]!.inverse)
+  t.is(styles[7]!.color, 'magenta')
+})
+
+test('slice numbers sit where each slice starts', (t) => {
+  const row = sliceNumberRow(
+    [
+      { start: 0, end: 50 },
+      { start: 50, end: 100 },
+    ],
+    { start: 0, end: 100 },
+    10,
+    0
+  )
+  t.is(row.map((segment) => segment.text).join(''), '▼1   ▼2   ')
+  t.is(columnOf(99, { start: 0, end: 100 }, 10), 9)
+  t.is(columnOf(100, { start: 0, end: 100 }, 10), -1)
+})
