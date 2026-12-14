@@ -237,6 +237,10 @@ export class Sampler {
   private evenStep = -1
   private columns = 72
   private playable: { take: Take; data: Float32Array } | undefined
+  /**
+  Hits found in the take that is open, at each sensitivity and trim.
+  */
+  private onsets = new Map<string, number[]>()
   private closed = false
 
   constructor(private readonly options: SamplerOptions) {
@@ -699,7 +703,7 @@ export class Sampler {
   ): void {
     this.options.player.stop()
     this.history = []
-    this.playable = undefined
+    this.forgetTakeWork()
     this.set({
       screen: 'chop',
       take,
@@ -714,6 +718,14 @@ export class Sampler {
       playing: undefined,
       saveName: undefined,
     })
+  }
+
+  /**
+  Drop what was worked out for the take that was open.
+  */
+  private forgetTakeWork(): void {
+    this.playable = undefined
+    this.onsets = new Map()
   }
 
   private async record(confirmed: boolean): Promise<void> {
@@ -1043,11 +1055,19 @@ export class Sampler {
       return
     }
 
-    const markers = detectOnsets(take.data, {
-      sampleRate: take.sampleRate,
-      sensitivity,
-      range: trim,
-    })
+    // Finding hits reads the whole trim, so each answer is kept for , and .
+    // going back and forth.
+    const key = `${sensitivity}:${trim.start}:${trim.end}`
+    let markers = this.onsets.get(key)
+    if (!markers) {
+      markers = detectOnsets(take.data, {
+        sampleRate: take.sampleRate,
+        sensitivity,
+        range: trim,
+      })
+      this.onsets.set(key, markers)
+    }
+
     const percent = Math.round(sensitivity * 100)
     if (markers.length === 0) {
       this.change(
@@ -1263,7 +1283,7 @@ export class Sampler {
       if (gain !== 1) {
         // The saved take is the louder one from now on.
         this.state = { ...this.state, take: { ...take, data } }
-        this.playable = undefined
+        this.forgetTakeWork()
         this.history = []
       }
 

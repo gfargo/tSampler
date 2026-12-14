@@ -699,6 +699,16 @@ test(', and . stop at the ends without cutting again', (t) => {
   t.is(sampler.getState().message, 'Nothing to take back')
 })
 
+test('going back to a sensitivity finds the same hits', (t) => {
+  const { sampler } = makeSampler()
+  sampler.setTake({ data: hits([0.5, 1, 1.5, 1.75]), sampleRate: RATE })
+  sampler.act('detect')
+  const first = sampler.getState().markers
+  sampler.act('sensitivityUp')
+  sampler.act('sensitivityDown')
+  t.deepEqual(sampler.getState().markers, first)
+})
+
 test('a trim drops markers that would leave a sliver of a slice', (t) => {
   const trim = { start: 90, end: 1000 }
   t.deepEqual(fitMarkers([990, 500, 100, 500], trim), [500])

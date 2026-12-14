@@ -1,8 +1,13 @@
 import { useApp, useInput, useWindowSize } from 'ink'
-import React, { useEffect, useState, useSyncExternalStore } from 'react'
+import React, {
+  useEffect,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+} from 'react'
 import { splitKeys } from '@gfargo/tsoundkit/keys'
 import { decibels } from '@gfargo/tsoundkit/record'
-import { sliceIndexAt } from '@gfargo/tsoundkit/slices'
+import { sliceIndexAt, waveformPeaks } from '@gfargo/tsoundkit/slices'
 import { CannotSuspendError, suspendToShell } from '@gfargo/tsoundkit/terminal'
 import { Box, HelpScreen, Text } from '@gfargo/tsoundkit/ink'
 import {
@@ -193,6 +198,13 @@ function ChopScreen({
       }
     : undefined
   const rows = Math.max(2, height - 3)
+  // The peaks read every frame in view, so they are worked out again only
+  // when the view moves, not each time the playhead or cursor does.
+  const { start, end } = state.view
+  const peaks = useMemo(
+    () => waveformPeaks(take.data, { start, end }, width),
+    [take.data, start, end, width]
+  )
   const lines = waveformRows({
     data: take.data,
     view: state.view,
@@ -203,6 +215,7 @@ function ChopScreen({
     cursor: state.cursor,
     gain: state.gain,
     playing,
+    peaks,
   })
   const rate = take.sampleRate
   const startText = formatSeconds(state.view.start / rate)

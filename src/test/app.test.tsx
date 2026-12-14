@@ -156,3 +156,24 @@ test('keys typed in one go after S go into the name', async (t) => {
   t.is(sampler.slices().length, 3)
   unmount()
 })
+
+test('the wave can be drawn from peaks worked out before', (t) => {
+  const input = {
+    data: new Float32Array(100),
+    view: { start: 0, end: 100 },
+    columns: 4,
+    rows: 2,
+    trim: { start: 0, end: 100 },
+    slices: [{ start: 0, end: 100 }],
+    cursor: 0,
+  }
+  const silent = waveformRows(input).map((row) =>
+    row.map((segment) => segment.text).join('')
+  )
+  t.deepEqual(silent, ['▁▁▁▁', '▔▔▔▔'])
+  const loud = waveformRows({
+    ...input,
+    peaks: Array.from({ length: 4 }, () => ({ min: -1, max: 1 })),
+  }).map((row) => row.map((segment) => segment.text).join(''))
+  t.deepEqual(loud, ['████', '████'])
+})
