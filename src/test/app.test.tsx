@@ -50,7 +50,10 @@ test('a take shows as a wave with numbered slices', async (t) => {
   t.regex(frame, /Chop {2}loop \(not saved\)/v)
   t.regex(frame, /▼1.+▼2.+▼3/v)
   t.regex(frame, /█/v)
-  t.regex(frame, /slice 1 of 3: 0\.\d\d s–1\.\d\d s/v)
+  t.regex(
+    frame,
+    /Slice 1 of 3 {2}· {2}0\.\d\d–1\.\d\d s {2}· {2}0\.\d\d s long/v
+  )
   t.regex(frame, /Found 3 hits at 50%/v)
   unmount()
 })
@@ -142,7 +145,7 @@ test('slice numbers sit where each slice starts', (t) => {
     ],
     { start: 0, end: 100 },
     10,
-    0
+    { current: 0 }
   )
   t.is(row.map((segment) => segment.text).join(''), '▼1   ▼2   ')
   t.is(columnOf(99, { start: 0, end: 100 }, 10), 9)
@@ -173,10 +176,10 @@ test('an instrument shows the note of the slice under the cursor', async (t) => 
   await delay(20)
   let frame = strip(lastFrame())
   t.regex(frame, /Chop {2}chord · instrument \(not saved\)/v)
-  t.regex(frame, /slice 1 of 3: .+ {2}· {2}note A3 {2}· {2}cursor/v)
+  t.regex(frame, /Slice 1 of 3 {2}· .+ {2}· {2}note A3/v)
   stdin.write(']')
   await delay(20)
-  t.regex(strip(lastFrame()), /slice 2 of 3: .+note C4 {2}·/v)
+  t.regex(strip(lastFrame()), /Slice 2 of 3 {2}· .+note C4/v)
   // Up arrow.
   stdin.write('\u{1B}[A')
   await delay(20)
