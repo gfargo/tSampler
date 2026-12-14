@@ -274,8 +274,10 @@ export default function App({
 
   useInput((input, key) => {
     setShowNotice(false)
-    if (state.saveName !== undefined) {
-      for (const [character, characterKey] of splitKeys(input, key)) {
+    // Several keys can come at once (a paste, or fast typing), and S among
+    // them starts the name: the keys after it are the name.
+    for (const [character, characterKey] of splitKeys(input, key)) {
+      if (sampler.getState().saveName !== undefined) {
         if (characterKey.eventType === 'release') {
           continue
         }
@@ -291,12 +293,10 @@ export default function App({
         } else if (!characterKey.ctrl && !characterKey.meta) {
           sampler.typeName(character, undefined)
         }
+
+        continue
       }
 
-      return
-    }
-
-    for (const [character, characterKey] of splitKeys(input, key)) {
       if (character === 'z' && characterKey.ctrl) {
         suspendToShell(suspendTerminal).catch((error: unknown) => {
           console.error(

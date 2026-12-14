@@ -80,7 +80,7 @@ The wave fills the screen, with each slice in its own color and its number above
 | `?`                 | Show every key                                             |
 | `Ctrl+Z` / `Ctrl+C` | Suspend / quit                                             |
 
-If you try to record, load or quit with slices you haven't saved, tSampler asks first: press the same key again to go on, or `S` to save.
+If you try to record, load or quit with slices you haven't saved, or quit while recording, tSampler asks first: press the same key again to go on, or `S` to save. While a take is coming in, only `Enter` (to stop), `Esc`, `?` and `Ctrl+C` do anything.
 
 ### Saving and loading
 
@@ -97,7 +97,7 @@ drum-loop/
 
 Sets are kept in one folder that every tSoundKit app shares: `~/.config/tsoundkit/slices` on Linux, `~/Library/Application Support/tsoundkit/slices` on macOS and `%APPDATA%\tsoundkit\slices` on Windows. Set `TSOUNDKIT_SLICES_DIR` to an absolute path, or pass `--folder`, to keep them somewhere else.
 
-Saving under the name of the set you opened replaces it. Any other name that's taken gets a number added, so nothing is overwritten by accident.
+Saving under the name of the set you opened (its folder's name) replaces it. Any other name that's taken gets a number added, so nothing is overwritten by accident. A silent take has nothing to save, so `S` says so instead of asking for a name.
 
 ![Loading a saved set](media/tsampler-load.png)
 

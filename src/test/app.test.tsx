@@ -143,3 +143,16 @@ test('slice numbers sit where each slice starts', (t) => {
   t.is(columnOf(99, { start: 0, end: 100 }, 10), 9)
   t.is(columnOf(100, { start: 0, end: 100 }, 10), -1)
 })
+
+test('keys typed in one go after S go into the name', async (t) => {
+  const { sampler, stdin, unmount } = renderApp()
+  sampler.setTake({ data: hits([0.5, 1, 1.5]), sampleRate: RATE })
+  sampler.act('detect')
+  await delay(20)
+  stdin.write('sx')
+  await delay(20)
+  t.is(sampler.getState().saveName, 'take-20261214-2130x')
+  // X went into the name instead of removing a cut.
+  t.is(sampler.slices().length, 3)
+  unmount()
+})

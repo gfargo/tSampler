@@ -73,9 +73,12 @@ export class FakeRecorder {
   stopped = 0
   callbacks: Parameters<StartRecording>[0] | undefined
 
+  // `endAtStart`: how the recording has already ended by the time it
+  // starts, as when it fills up or the recorder quits at once.
   constructor(
     public data: Float32Array | undefined,
-    public problems: string[] = []
+    public problems: string[] = [],
+    public endAtStart?: RecordingEnd
   ) {}
 
   start: StartRecording = async (callbacks) => {
@@ -91,7 +94,7 @@ export class FakeRecorder {
       } satisfies StartedRecording
     }
 
-    let end: RecordingEnd | undefined
+    let end: RecordingEnd | undefined = this.endAtStart
     const recording: Recording = {
       recorder: 'fake',
       sampleRate: RATE,
@@ -110,6 +113,11 @@ export class FakeRecorder {
         return data
       },
     }
+    if (end !== undefined) {
+      // Too soon for tSampler to know which recording it was.
+      callbacks.onEnd(end)
+    }
+
     return { recording, problems: [], failures: [], unavailable: [] }
   }
 }
