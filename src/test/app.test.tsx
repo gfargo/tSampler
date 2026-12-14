@@ -4,7 +4,7 @@ import { render } from 'ink-testing-library'
 import React from 'react'
 import App, { MIN_COLUMNS, MIN_ROWS } from '../ui/app.js'
 import { columnOf, sliceNumberRow, waveformRows } from '../ui/waveform.js'
-import { delay, hits, makeSampler, RATE } from './helpers.js'
+import { delay, hits, makeSampler, RATE, tones } from './helpers.js'
 
 const strip = (text = '') => stripVTControlCharacters(text)
 
@@ -154,6 +154,70 @@ test('keys typed in one go after S go into the name', async (t) => {
   t.is(sampler.getState().saveName, 'take-20261214-2130x')
   // X went into the name instead of removing a cut.
   t.is(sampler.slices().length, 3)
+  unmount()
+})
+
+test('an instrument shows the note of the slice under the cursor', async (t) => {
+  const { sampler, lastFrame, stdin, unmount } = renderApp()
+  sampler.setTake({ data: tones([57, 60, 64]), sampleRate: RATE }, 'chord')
+  await delay(20)
+  stdin.write('t')
+  await delay(20)
+  t.notRegex(strip(lastFrame()), /note /v)
+  stdin.write('k')
+  await delay(20)
+  let frame = strip(lastFrame())
+  t.regex(frame, /Chop {2}chord · instrument \(not saved\)/v)
+  t.regex(frame, /slice 1 of 3: .+ {2}· {2}note A3 {2}· {2}cursor/v)
+  stdin.write(']')
+  await delay(20)
+  t.regex(strip(lastFrame()), /slice 2 of 3: .+note C4 {2}·/v)
+  // Up arrow.
+  stdin.write('\u{1B}[A')
+  await delay(20)
+  frame = strip(lastFrame())
+  t.regex(frame, /note C#4 \(by hand\)/v)
+  t.regex(frame, /Slice 2: C#4 \(set by hand\)/v)
+  unmount()
+})
+
+test('a slice with no clear note says so', async (t) => {
+  const { sampler, lastFrame, stdin, unmount } = renderApp()
+  sampler.setTake({ data: hits([0.5, 1]), sampleRate: RATE })
+  await delay(20)
+  stdin.write('k')
+  await delay(20)
+  t.regex(strip(lastFrame()), /no clear note/v)
+  unmount()
+})
+
+test('the saved sets say which are instruments', async (t) => {
+  const made = makeSampler()
+  made.sampler.setTake({ data: tones([57, 60]), sampleRate: RATE }, 'keys')
+  made.sampler.act('kind')
+  made.sampler.act('save')
+  made.sampler.typeName('', 'return')
+  made.sampler.setTake({ data: hits([0.5]), sampleRate: RATE }, 'drums')
+  made.sampler.act('save')
+  made.sampler.typeName('', 'return')
+  made.sampler.act('switchScreen')
+  const { lastFrame, stdin, unmount } = render(
+    <App
+      soundOn
+      sampler={made.sampler}
+      outputName="pacat"
+      directory={made.directory}
+      size={{ columns: 80, rows: 24 }}
+    />
+  )
+  let frame = strip(lastFrame())
+  t.regex(frame, /keys +1 slices · instrument/v)
+  t.regex(frame, /drums +1 slices {2}just now/v)
+  stdin.write('l')
+  await delay(20)
+  frame = strip(lastFrame())
+  t.regex(frame, /Load a saved set/v)
+  t.regex(frame, /keys +1 slices · instrument/v)
   unmount()
 })
 

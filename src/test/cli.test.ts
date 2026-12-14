@@ -26,6 +26,10 @@ test('--help lists the keys without a terminal', (t) => {
   const result = run(bin, ['--help'])
   t.is(result.status, 0)
   t.regex(result.stdout, /Keys: cut/v)
+  t.regex(
+    result.stdout,
+    /Keys: hits or instrument\n {4}K +Save as hits or as an instrument/v
+  )
   t.regex(result.stdout, /--record-command/v)
 })
 

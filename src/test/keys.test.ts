@@ -53,11 +53,16 @@ test('tSampler’s own keys', (t) => {
   t.is(actionFor('-', key(), 'chop'), 'zoomOut')
   t.is(actionFor('=', key(), 'chop'), 'zoomIn')
   t.is(actionFor('', key({ tab: true }), 'chop'), 'switchScreen')
+  t.is(actionFor('k', key(), 'chop'), 'kind')
+  t.is(actionFor('', key({ upArrow: true }), 'chop'), 'noteUp')
+  t.is(actionFor('', key({ downArrow: true }), 'chop'), 'noteDown')
+  t.is(actionFor('', key({ downArrow: true }), 'record'), 'noteDown')
   t.is(actionFor('q', key(), 'chop'), undefined)
 })
 
 test('in the list of sets, arrows and Enter choose', (t) => {
   t.is(actionFor('', key({ upArrow: true }), 'open'), 'up')
+  t.is(actionFor('', key({ downArrow: true }), 'open'), 'down')
   t.is(actionFor('', key({ return: true }), 'open'), 'choose')
   t.is(actionFor('', key({ escape: true }), 'open'), 'silence')
 })
@@ -80,4 +85,15 @@ test('the help names every key with a label', (t) => {
       t.not(label, '')
     }
   }
+})
+
+test('the help has the keys for hits and instruments', (t) => {
+  const section = HELP_SECTIONS.find(
+    ([title]) => title === 'Hits or instrument'
+  )
+  t.truthy(section)
+  t.deepEqual(
+    section![1].map(([keys]) => keys),
+    ['K', '↑ ↓']
+  )
 })

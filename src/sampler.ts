@@ -4,6 +4,7 @@ import type {
   Recording,
   StartedRecording,
 } from '@gfargo/tsoundkit/record'
+import { detectPitch, noteName } from '@gfargo/tsoundkit/instrument'
 import {
   addMarker,
   cutSlice,
@@ -22,6 +23,7 @@ import {
   slicesOf,
   trimRange,
   type Range,
+  type SliceKind,
   type SliceSetEntry,
 } from '@gfargo/tsoundkit/slices'
 import { resample } from '@gfargo/tsoundkit/wav'
@@ -92,6 +94,34 @@ export type SamplerState = {
   readonly selected: number
   readonly confirm: Confirm | undefined
   readonly showHelp: boolean
+  /**
+  How the set is meant to be played: `hits` for drums and one-shots,
+  `instrument` for notes to play from a keyboard in tPiano or tBass.
+  */
+  readonly kind: SliceKind
+  /**
+  Notes moved by hand, by the frame the slice starts at. The rest are
+  found from the sound when an instrument set is saved.
+  */
+  readonly noteOverrides: Readonly<Record<number, number>>
+}
+
+/**
+A slice's note in an instrument set.
+*/
+export type SliceNote = {
+  /**
+  The MIDI note it is saved with, or undefined when it has no clear one.
+  */
+  readonly note: number | undefined
+  /**
+  The note found in the sound, if any.
+  */
+  readonly detected: number | undefined
+  /**
+  Whether the note was moved by hand from the one found.
+  */
+  readonly byHand: boolean
 }
 
 /**
@@ -124,7 +154,10 @@ export type SamplerOptions = {
   onQuit?: () => void
 }
 
-type Snapshot = Pick<SamplerState, 'trim' | 'markers' | 'gain'>
+type Snapshot = Pick<
+  SamplerState,
+  'trim' | 'markers' | 'gain' | 'kind' | 'noteOverrides'
+>
 
 /**
 Changes Backspace can take back.
@@ -152,7 +185,15 @@ added by hand.
 */
 export const MIN_SLICE_FRAMES = 32
 
+/**
+The note a slice with no clear note of its own starts from when it is moved
+by hand: middle C.
+*/
+export const DEFAULT_NOTE = 60
+
 const EMPTY: Range = { start: 0, end: 0 }
+
+const NO_NOTES: Readonly<Record<number, number>> = {}
 
 const clamp = (value: number, low: number, high: number) =>
   Math.min(high, Math.max(low, value))
@@ -228,6 +269,8 @@ export class Sampler {
     selected: 0,
     confirm: undefined,
     showHelp: false,
+    kind: 'hits',
+    noteOverrides: NO_NOTES,
   }
 
   private readonly listeners = new Set<() => void>()
@@ -238,9 +281,11 @@ export class Sampler {
   private columns = 72
   private playable: { take: Take; data: Float32Array } | undefined
   /**
-  Hits found in the take that is open, at each sensitivity and trim.
+  Work kept for the take that is open: hits found at each sensitivity and
+  trim, and the note found in each slice.
   */
   private onsets = new Map<string, number[]>()
+  private pitches = new Map<string, number | undefined>()
   private closed = false
 
   constructor(private readonly options: SamplerOptions) {
@@ -305,6 +350,8 @@ export class Sampler {
       name,
       folder: undefined,
       dirty: false,
+      kind: 'hits',
+      noteOverrides: NO_NOTES,
     })
   }
 
@@ -315,6 +362,13 @@ export class Sampler {
     try {
       const manifest = readSliceManifest(folder)
       const take = loadTake(path.join(folder, manifest.take))
+      const noteOverrides: Record<number, number> = {}
+      for (const slice of manifest.slices) {
+        if (slice.note !== undefined) {
+          noteOverrides[slice.start] = slice.note
+        }
+      }
+
       this.loadTake(take, {
         trim: manifest.trim,
         markers: manifest.slices.slice(1).map((slice) => slice.start),
@@ -322,6 +376,8 @@ export class Sampler {
         name: path.basename(folder),
         folder,
         dirty: false,
+        kind: manifest.kind ?? 'hits',
+        noteOverrides,
       })
       return undefined
     } catch (error) {
@@ -334,6 +390,25 @@ export class Sampler {
   */
   slices(): Range[] {
     return this.state.take ? slicesOf(this.state.trim, this.state.markers) : []
+  }
+
+  /**
+  The note slice `index` (from 0) is saved with in an instrument set: moved
+  by hand, or found in its sound.
+  */
+  noteOf(index: number): SliceNote | undefined {
+    const slice = this.slices()[index]
+    if (!slice) {
+      return undefined
+    }
+
+    const detected = this.detectedNote(slice)
+    const override = this.state.noteOverrides[slice.start]
+    return {
+      note: override ?? detected,
+      detected,
+      byHand: override !== undefined && override !== detected,
+    }
   }
 
   /**
@@ -614,6 +689,17 @@ export class Sampler {
         break
       }
 
+      case 'kind': {
+        this.switchKind()
+        break
+      }
+
+      case 'noteUp':
+      case 'noteDown': {
+        this.moveNote(action === 'noteUp' ? 1 : -1)
+        break
+      }
+
       default: {
         break
       }
@@ -649,6 +735,16 @@ export class Sampler {
     this.set({ saveName: this.state.name ?? takeName(now()) })
   }
 
+  private switchKind(): void {
+    const kind = this.state.kind === 'hits' ? 'instrument' : 'hits'
+    this.change(
+      { kind },
+      kind === 'instrument'
+        ? 'An instrument: each slice is saved with its note (K: hits)'
+        : 'Hits: each slice is a one-shot for a pad (K: instrument)'
+    )
+  }
+
   private set(changes: Partial<SamplerState>): void {
     this.state = { ...this.state, ...changes }
     for (const listener of this.listeners) {
@@ -660,8 +756,8 @@ export class Sampler {
   Make a change Backspace can take back.
   */
   private change(changes: Partial<Snapshot>, message: string): void {
-    const { trim, markers, gain } = this.state
-    this.history.push({ trim, markers, gain })
+    const { trim, markers, gain, kind, noteOverrides } = this.state
+    this.history.push({ trim, markers, gain, kind, noteOverrides })
     if (this.history.length > MAX_HISTORY) {
       this.history.shift()
     }
@@ -693,12 +789,16 @@ export class Sampler {
       name,
       folder,
       dirty,
+      kind,
+      noteOverrides,
     }: {
       trim: Range
       markers: readonly number[]
       name: string | undefined
       folder: string | undefined
       dirty: boolean
+      kind: SliceKind
+      noteOverrides: Readonly<Record<number, number>>
     }
   ): void {
     this.options.player.stop()
@@ -715,6 +815,8 @@ export class Sampler {
       name,
       folder,
       dirty,
+      kind,
+      noteOverrides,
       playing: undefined,
       saveName: undefined,
     })
@@ -726,6 +828,7 @@ export class Sampler {
   private forgetTakeWork(): void {
     this.playable = undefined
     this.onsets = new Map()
+    this.pitches = new Map()
   }
 
   private async record(confirmed: boolean): Promise<void> {
@@ -847,6 +950,8 @@ export class Sampler {
       folder: undefined,
       // A silent take has nothing to save, so leaving it loses nothing.
       dirty: trim.end > trim.start,
+      kind: 'hits',
+      noteOverrides: NO_NOTES,
     })
     const seconds = formatSeconds(data.length / take.sampleRate)
     notes.unshift(`Recorded ${seconds} with ${recording.recorder}`)
@@ -1255,13 +1360,107 @@ export class Sampler {
     return this.playable.data
   }
 
+  private savedMessage(
+    slices: ReadonlyArray<{ note?: number }>,
+    folder: string
+  ): string {
+    if (this.state.kind === 'hits') {
+      return `Saved ${slices.length} slices to ${folder}`
+    }
+
+    const without = slices.filter((slice) => slice.note === undefined).length
+    const missing =
+      without === 0
+        ? ''
+        : ` (${without} with no clear note: ↑ ↓ give ${without === 1 ? 'it' : 'them'} one)`
+    return `Saved ${slices.length} slices as an instrument to ${folder}${missing}`
+  }
+
+  /**
+  The note found in a slice's sound, worked out once for each slice.
+  */
+  private detectedNote(slice: Range): number | undefined {
+    const { take } = this.state
+    if (!take) {
+      return undefined
+    }
+
+    const key = `${slice.start}:${slice.end}`
+    if (!this.pitches.has(key)) {
+      this.pitches.set(
+        key,
+        detectPitch(take.data.subarray(slice.start, slice.end), take.sampleRate)
+          ?.note
+      )
+    }
+
+    return this.pitches.get(key)
+  }
+
+  /**
+  Move the note of the slice under the cursor a semitone.
+  */
+  private moveNote(step: 1 | -1): void {
+    if (this.state.kind !== 'instrument') {
+      this.set({
+        message: 'Notes are for instruments: K makes this set one',
+      })
+      return
+    }
+
+    const index = sliceIndexAt(this.slices(), this.state.cursor)
+    const slice = this.slices()[index]
+    const current = this.noteOf(index)
+    if (!slice || !current) {
+      this.set({ message: 'Move the cursor onto a slice first' })
+      return
+    }
+
+    // A slice with no clear note starts at middle C.
+    const note =
+      current.note === undefined
+        ? DEFAULT_NOTE
+        : clamp(current.note + step, 0, 127)
+    if (note === current.note) {
+      this.set({ message: `Slice ${index + 1} is already ${noteName(note)}` })
+      return
+    }
+
+    // A note moved back to the one found is no longer set by hand.
+    const noteOverrides: Record<number, number> = Object.fromEntries(
+      Object.entries(this.state.noteOverrides).filter(
+        ([start]) => Number(start) !== slice.start
+      )
+    )
+    if (note !== current.detected) {
+      noteOverrides[slice.start] = note
+    }
+
+    this.change(
+      { noteOverrides },
+      `Slice ${index + 1}: ${noteName(note)}${note === current.detected ? ' (as found)' : ' (set by hand)'}`
+    )
+  }
+
   private save(typed: string): void {
-    const { take, trim, markers, gain, name = 'sample', folder } = this.state
+    const {
+      take,
+      trim,
+      markers,
+      gain,
+      name = 'sample',
+      folder,
+      kind,
+    } = this.state
     if (!take) {
       return
     }
 
     const wanted = typed.trim() === '' ? name : typed.trim()
+    const notes =
+      kind === 'instrument'
+        ? this.slices().map((_, index) => this.noteOf(index)?.note)
+        : undefined
     const data =
       gain === 1
         ? take.data
@@ -1278,6 +1477,8 @@ export class Sampler {
             folder !== undefined &&
             path.dirname(folder) === this.options.directory &&
             safeName(wanted) === path.basename(folder),
+          kind,
+          notes,
         }
       )
       if (gain !== 1) {
@@ -1294,7 +1495,7 @@ export class Sampler {
         folder: saved.folder,
         dirty: false,
         sets: this.readSets(),
-        message: `Saved ${saved.manifest.slices.length} slices to ${saved.folder}`,
+        message: this.savedMessage(saved.manifest.slices, saved.folder),
       })
     } catch (error) {
       this.set({
@@ -1334,6 +1535,9 @@ export type Action =
   | 'normalize'
   | 'takeBack'
   | 'save'
+  | 'kind'
+  | 'noteUp'
+  | 'noteDown'
   | 'open'
   | 'up'
   | 'down'

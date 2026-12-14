@@ -41,6 +41,9 @@ const CHOP_ACTIONS: readonly Action[] = [
   'autoTrim',
   'wholeTake',
   'normalize',
+  'kind',
+  'noteUp',
+  'noteDown',
   'takeBack',
   'save',
 ]
