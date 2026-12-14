@@ -55,3 +55,29 @@ test('an empty sound plays nothing', (t) => {
   player.play(new Float32Array(0))
   t.is(player.playing, undefined)
 })
+
+test('stop with nothing playing does nothing', (t) => {
+  const player = new SlicePlayer(RATE)
+  player.stop()
+  t.deepEqual([...player.render(2)], [0, 0, 0, 0])
+})
+
+test('a stopped sound is gone once its fade is over', (t) => {
+  const player = new SlicePlayer(RATE)
+  player.play(new Float32Array(1000).fill(0.5))
+  player.render(1)
+  player.stop()
+  const fade = Math.round(STOP_FADE_SECONDS * RATE)
+  player.render(fade)
+  t.true(player.render(10).every((value) => value === 0))
+})
+
+test('the playhead follows the take while it plays', (t) => {
+  const player = new SlicePlayer(RATE)
+  player.play(new Float32Array(10).fill(0.1), { origin: 100, label: 'take' })
+  t.deepEqual(player.playing, { label: 'take', frame: 100 })
+  player.render(4)
+  t.deepEqual(player.playing, { label: 'take', frame: 104 })
+  player.render(6)
+  t.is(player.playing, undefined)
+})
