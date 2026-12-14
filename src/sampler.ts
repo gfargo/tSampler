@@ -4,6 +4,7 @@ import type {
   Recording,
   StartedRecording,
 } from '@gfargo/tsoundkit/record'
+import { detectPitch, noteName } from '@gfargo/tsoundkit/instrument'
 import {
   addMarker,
   cutSlice,
@@ -16,11 +17,13 @@ import {
   normalizeMarkers,
   readSliceManifest,
   removeNearestMarker,
+  safeName,
   saveSliceSet,
   sliceIndexAt,
   slicesOf,
   trimRange,
   type Range,
+  type SliceKind,
   type SliceSetEntry,
 } from '@gfargo/tsoundkit/slices'
 import { resample } from '@gfargo/tsoundkit/wav'
@@ -91,6 +94,34 @@ export type SamplerState = {
   readonly selected: number
   readonly confirm: Confirm | undefined
   readonly showHelp: boolean
+  /**
+  How the set is meant to be played: `hits` for drums and one-shots,
+  `instrument` for notes to play from a keyboard in tPiano or tBass.
+  */
+  readonly kind: SliceKind
+  /**
+  Notes moved by hand, by the frame the slice starts at. The rest are
+  found from the sound when an instrument set is saved.
+  */
+  readonly noteOverrides: Readonly<Record<number, number>>
+}
+
+/**
+A slice's note in an instrument set.
+*/
+export type SliceNote = {
+  /**
+  The MIDI note it is saved with, or undefined when it has no clear one.
+  */
+  readonly note: number | undefined
+  /**
+  The note found in the sound, if any.
+  */
+  readonly detected: number | undefined
+  /**
+  Whether the note was moved by hand from the one found.
+  */
+  readonly byHand: boolean
 }
 
 /**
@@ -123,7 +154,10 @@ export type SamplerOptions = {
   onQuit?: () => void
 }
 
-type Snapshot = Pick<SamplerState, 'trim' | 'markers' | 'gain'>
+type Snapshot = Pick<
+  SamplerState,
+  'trim' | 'markers' | 'gain' | 'kind' | 'noteOverrides'
+>
 
 /**
 Changes Backspace can take back.
@@ -145,7 +179,21 @@ A peak this high counts as clipped.
 */
 export const CLIP_LEVEL = 0.99
 
+/**
+The shortest slice a trim leaves at either end, in frames, as for a marker
+added by hand.
+*/
+export const MIN_SLICE_FRAMES = 32
+
+/**
+The note a slice with no clear note of its own starts from when it is moved
+by hand: middle C.
+*/
+export const DEFAULT_NOTE = 60
+
 const EMPTY: Range = { start: 0, end: 0 }
+
+const NO_NOTES: Readonly<Record<number, number>> = {}
 
 const clamp = (value: number, low: number, high: number) =>
   Math.min(high, Math.max(low, value))
@@ -154,12 +202,14 @@ const clamp = (value: number, low: number, high: number) =>
 Seconds as "1.25 s", or "1:02.5" from a minute up.
 */
 export const formatSeconds = (seconds: number): string => {
-  if (seconds < 60) {
+  // Rounded first, so 59.999 reads 1:00.0, not 60.00 s or 0:60.0.
+  if (seconds < 59.995) {
     return `${seconds.toFixed(2)} s`
   }
 
-  const minutes = Math.floor(seconds / 60)
-  return `${minutes}:${(seconds - minutes * 60).toFixed(1).padStart(4, '0')}`
+  const tenths = Math.round(seconds * 10)
+  const minutes = Math.floor(tenths / 600)
+  return `${minutes}:${((tenths - minutes * 600) / 10).toFixed(1).padStart(4, '0')}`
 }
 
 /**
@@ -181,6 +231,17 @@ const peakIn = (data: Float32Array, range: Range): number => {
 
   return peak
 }
+
+/**
+Markers kept inside a new trim: in order, and none so near either end that
+it would leave a slice too short to hear.
+*/
+export const fitMarkers = (markers: readonly number[], trim: Range): number[] =>
+  normalizeMarkers(markers, trim).filter(
+    (marker) =>
+      marker - trim.start >= MIN_SLICE_FRAMES &&
+      trim.end - marker >= MIN_SLICE_FRAMES
+  )
 
 /**
 Everything tSampler does, without the screen: a take, how it is trimmed and
@@ -208,6 +269,8 @@ export class Sampler {
     selected: 0,
     confirm: undefined,
     showHelp: false,
+    kind: 'hits',
+    noteOverrides: NO_NOTES,
   }
 
   private readonly listeners = new Set<() => void>()
@@ -217,6 +280,13 @@ export class Sampler {
   private evenStep = -1
   private columns = 72
   private playable: { take: Take; data: Float32Array } | undefined
+  /**
+  Work kept for the take that is open: hits found at each sensitivity and
+  trim, and the note found in each slice.
+  */
+  private onsets = new Map<string, number[]>()
+  private pitches = new Map<string, number | undefined>()
+  private closed = false
 
   constructor(private readonly options: SamplerOptions) {
     this.state = { ...this.state, sets: this.readSets() }
@@ -280,6 +350,8 @@ export class Sampler {
       name,
       folder: undefined,
       dirty: false,
+      kind: 'hits',
+      noteOverrides: NO_NOTES,
     })
   }
 
@@ -290,12 +362,22 @@ export class Sampler {
     try {
       const manifest = readSliceManifest(folder)
       const take = loadTake(path.join(folder, manifest.take))
+      const noteOverrides: Record<number, number> = {}
+      for (const slice of manifest.slices) {
+        if (slice.note !== undefined) {
+          noteOverrides[slice.start] = slice.note
+        }
+      }
+
       this.loadTake(take, {
         trim: manifest.trim,
         markers: manifest.slices.slice(1).map((slice) => slice.start),
-        name: manifest.name,
+        // The folder is the set: it may have been renamed since it was saved.
+        name: path.basename(folder),
         folder,
         dirty: false,
+        kind: manifest.kind ?? 'hits',
+        noteOverrides,
       })
       return undefined
     } catch (error) {
@@ -308,6 +390,25 @@ export class Sampler {
   */
   slices(): Range[] {
     return this.state.take ? slicesOf(this.state.trim, this.state.markers) : []
+  }
+
+  /**
+  The note slice `index` (from 0) is saved with in an instrument set: moved
+  by hand, or found in its sound.
+  */
+  noteOf(index: number): SliceNote | undefined {
+    const slice = this.slices()[index]
+    if (!slice) {
+      return undefined
+    }
+
+    const detected = this.detectedNote(slice)
+    const override = this.state.noteOverrides[slice.start]
+    return {
+      note: override ?? detected,
+      detected,
+      byHand: override !== undefined && override !== detected,
+    }
   }
 
   /**
@@ -326,6 +427,16 @@ export class Sampler {
 
     if (action !== 'even') {
       this.evenStep = -1
+    }
+
+    // The help covers the screen, so other keys wait until it closes.
+    if (this.state.showHelp && !WHILE_HELP.has(action)) {
+      return
+    }
+
+    if (this.state.recording !== undefined && !WHILE_RECORDING.has(action)) {
+      this.set({ message: 'Recording: Enter stops it' })
+      return
     }
 
     // The cut keys all go to chop(), in the default case.
@@ -415,7 +526,7 @@ export class Sampler {
 
       default: {
         // Keep what a folder name can hold; saving makes it safe anyway.
-        const typed = text.replaceAll(/[^\s\w\-]/gv, '')
+        const typed = text.replaceAll(/[^\w \-]/gv, '')
         this.set({ saveName: (current + typed).slice(0, 40) })
       }
     }
@@ -425,6 +536,7 @@ export class Sampler {
   Stop recording and sound.
   */
   async close(): Promise<void> {
+    this.closed = true
     this.options.player.stop()
     await this.recording?.stop()
   }
@@ -524,11 +636,7 @@ export class Sampler {
 
       case 'sensitivityDown':
       case 'sensitivityUp': {
-        const step = action === 'sensitivityUp' ? 0.1 : -0.1
-        const sensitivity =
-          Math.round(clamp(this.state.sensitivity + step, 0, 1) * 10) / 10
-        this.set({ sensitivity })
-        this.detect(sensitivity)
+        this.stepSensitivity(action === 'sensitivityUp' ? 1 : -1)
         break
       }
 
@@ -577,11 +685,18 @@ export class Sampler {
       }
 
       case 'save': {
-        this.set({
-          saveName:
-            this.state.name ??
-            takeName((this.options.now ?? (() => new Date()))()),
-        })
+        this.askName()
+        break
+      }
+
+      case 'kind': {
+        this.switchKind()
+        break
+      }
+
+      case 'noteUp':
+      case 'noteDown': {
+        this.moveNote(action === 'noteUp' ? 1 : -1)
         break
       }
 
@@ -589,6 +704,45 @@ export class Sampler {
         break
       }
     }
+  }
+
+  private stepSensitivity(direction: 1 | -1): void {
+    const sensitivity =
+      Math.round(clamp(this.state.sensitivity + direction / 10, 0, 1) * 10) / 10
+    if (sensitivity === this.state.sensitivity) {
+      this.set({
+        message:
+          direction > 0
+            ? 'Already finding the quietest hits (100%)'
+            : 'Already finding only the clearest hits (0%)',
+      })
+      return
+    }
+
+    this.set({ sensitivity })
+    this.detect(sensitivity)
+  }
+
+  private askName(): void {
+    if (this.state.trim.end <= this.state.trim.start) {
+      this.set({
+        message: 'Nothing to save: the take is silent (Shift+Z keeps it all)',
+      })
+      return
+    }
+
+    const now = this.options.now ?? (() => new Date())
+    this.set({ saveName: this.state.name ?? takeName(now()) })
+  }
+
+  private switchKind(): void {
+    const kind = this.state.kind === 'hits' ? 'instrument' : 'hits'
+    this.change(
+      { kind },
+      kind === 'instrument'
+        ? 'An instrument: each slice is saved with its note (K: hits)'
+        : 'Hits: each slice is a one-shot for a pad (K: instrument)'
+    )
   }
 
   private set(changes: Partial<SamplerState>): void {
@@ -602,8 +756,8 @@ export class Sampler {
   Make a change Backspace can take back.
   */
   private change(changes: Partial<Snapshot>, message: string): void {
-    const { trim, markers, gain } = this.state
-    this.history.push({ trim, markers, gain })
+    const { trim, markers, gain, kind, noteOverrides } = this.state
+    this.history.push({ trim, markers, gain, kind, noteOverrides })
     if (this.history.length > MAX_HISTORY) {
       this.history.shift()
     }
@@ -618,10 +772,11 @@ export class Sampler {
       return
     }
 
+    const lastFrame = Math.max(0, this.takeLength() - 1)
     this.set({
       ...last,
       dirty: true,
-      cursor: clamp(this.state.cursor, 0, this.takeLength()),
+      cursor: clamp(this.state.cursor, 0, lastFrame),
       message: 'Took back the last change',
     })
   }
@@ -634,17 +789,21 @@ export class Sampler {
       name,
       folder,
       dirty,
+      kind,
+      noteOverrides,
     }: {
       trim: Range
       markers: readonly number[]
       name: string | undefined
       folder: string | undefined
       dirty: boolean
+      kind: SliceKind
+      noteOverrides: Readonly<Record<number, number>>
     }
   ): void {
     this.options.player.stop()
     this.history = []
-    this.playable = undefined
+    this.forgetTakeWork()
     this.set({
       screen: 'chop',
       take,
@@ -656,9 +815,20 @@ export class Sampler {
       name,
       folder,
       dirty,
+      kind,
+      noteOverrides,
       playing: undefined,
       saveName: undefined,
     })
+  }
+
+  /**
+  Drop what was worked out for the take that was open.
+  */
+  private forgetTakeWork(): void {
+    this.playable = undefined
+    this.onsets = new Map()
+    this.pitches = new Map()
   }
 
   private async record(confirmed: boolean): Promise<void> {
@@ -718,6 +888,12 @@ export class Sampler {
       return
     }
 
+    if (this.closed) {
+      // Quit while the recorder was starting: don't leave it running.
+      await started.recording.stop()
+      return
+    }
+
     this.recording = started.recording
     this.set({
       recording: {
@@ -728,6 +904,11 @@ export class Sampler {
         maxPeak: 0,
       },
     })
+    // It may have filled up or quit before it was ours to stop.
+    const { end } = started.recording
+    if (end !== undefined && end.kind !== 'stopped') {
+      await this.stopRecording(end)
+    }
   }
 
   private async stopRecording(end?: RecordingEnd): Promise<void> {
@@ -743,15 +924,7 @@ export class Sampler {
     this.recording = undefined
     const take = { data, sampleRate: recording.sampleRate }
     const trim = trimRange(data, { sampleRate: take.sampleRate })
-    this.loadTake(take, {
-      trim,
-      markers: [],
-      name: undefined,
-      folder: undefined,
-      dirty: data.length > 0,
-    })
-    const seconds = formatSeconds(data.length / take.sampleRate)
-    const notes = [`Recorded ${seconds} with ${recording.recorder}`]
+    const notes: string[] = []
     if (end?.kind === 'full') {
       notes.push('it stopped at the length limit (--max)')
     } else if (end?.kind === 'failed') {
@@ -759,8 +932,30 @@ export class Sampler {
     }
 
     if (data.length === 0) {
-      notes.push('nothing came in, so check the mic or try --input')
-    } else if (trim.end <= trim.start) {
+      // Nothing to cut: keep whatever was open before.
+      this.set({
+        recording: undefined,
+        message: [
+          `Nothing came in from ${recording.recorder}, so check the mic or try --input`,
+          ...notes,
+        ].join('; '),
+      })
+      return
+    }
+
+    this.loadTake(take, {
+      trim,
+      markers: [],
+      name: undefined,
+      folder: undefined,
+      // A silent take has nothing to save, so leaving it loses nothing.
+      dirty: trim.end > trim.start,
+      kind: 'hits',
+      noteOverrides: NO_NOTES,
+    })
+    const seconds = formatSeconds(data.length / take.sampleRate)
+    notes.unshift(`Recorded ${seconds} with ${recording.recorder}`)
+    if (trim.end <= trim.start) {
       notes.push('it is silent, so check the mic or try --input')
     } else if (recording.maxPeak >= CLIP_LEVEL) {
       notes.push('it clipped, so record a little quieter')
@@ -770,6 +965,15 @@ export class Sampler {
   }
 
   private quit(confirmed: boolean): void {
+    if (!confirmed && this.state.recording !== undefined) {
+      this.set({
+        confirm: 'quit',
+        message:
+          'Still recording. Ctrl+C again quits without keeping it; Enter stops.',
+      })
+      return
+    }
+
     if (!confirmed && this.state.dirty) {
       this.set({
         confirm: 'quit',
@@ -783,10 +987,10 @@ export class Sampler {
   }
 
   private switchScreen(): void {
-    const order: Screen[] = ['record', 'chop']
-    const next =
-      this.state.screen === 'chop' || !this.state.take ? 'record' : 'chop'
-    this.set({ screen: order.includes(next) ? next : 'record' })
+    this.set({
+      screen:
+        this.state.screen === 'chop' || !this.state.take ? 'record' : 'chop',
+    })
   }
 
   private readSets(): SliceSetEntry[] {
@@ -794,10 +998,6 @@ export class Sampler {
   }
 
   private showSets(confirmed: boolean): void {
-    if (this.state.recording !== undefined) {
-      return
-    }
-
     const sets = this.readSets()
     if (sets.length === 0) {
       this.set({
@@ -876,6 +1076,11 @@ export class Sampler {
 
   private zoom(factor: number): void {
     const length = this.takeLength()
+    if (length === 0) {
+      this.set({ message: 'The take is empty' })
+      return
+    }
+
     const size = clamp(
       Math.round(this.viewLength() * factor),
       Math.min(length, this.columns * 4),
@@ -955,11 +1160,19 @@ export class Sampler {
       return
     }
 
-    const markers = detectOnsets(take.data, {
-      sampleRate: take.sampleRate,
-      sensitivity,
-      range: trim,
-    })
+    // Finding hits reads the whole trim, so each answer is kept for , and .
+    // going back and forth.
+    const key = `${sensitivity}:${trim.start}:${trim.end}`
+    let markers = this.onsets.get(key)
+    if (!markers) {
+      markers = detectOnsets(take.data, {
+        sampleRate: take.sampleRate,
+        sensitivity,
+        range: trim,
+      })
+      this.onsets.set(key, markers)
+    }
+
     const percent = Math.round(sensitivity * 100)
     if (markers.length === 0) {
       this.change(
@@ -1027,7 +1240,7 @@ export class Sampler {
     }
 
     this.change(
-      { trim, markers: normalizeMarkers(this.state.markers, trim) },
+      { trim, markers: fitMarkers(this.state.markers, trim) },
       message
     )
   }
@@ -1147,13 +1360,107 @@ export class Sampler {
     return this.playable.data
   }
 
+  private savedMessage(
+    slices: ReadonlyArray<{ note?: number }>,
+    folder: string
+  ): string {
+    if (this.state.kind === 'hits') {
+      return `Saved ${slices.length} slices to ${folder}`
+    }
+
+    const without = slices.filter((slice) => slice.note === undefined).length
+    const missing =
+      without === 0
+        ? ''
+        : ` (${without} with no clear note: ↑ ↓ give ${without === 1 ? 'it' : 'them'} one)`
+    return `Saved ${slices.length} slices as an instrument to ${folder}${missing}`
+  }
+
+  /**
+  The note found in a slice's sound, worked out once for each slice.
+  */
+  private detectedNote(slice: Range): number | undefined {
+    const { take } = this.state
+    if (!take) {
+      return undefined
+    }
+
+    const key = `${slice.start}:${slice.end}`
+    if (!this.pitches.has(key)) {
+      this.pitches.set(
+        key,
+        detectPitch(take.data.subarray(slice.start, slice.end), take.sampleRate)
+          ?.note
+      )
+    }
+
+    return this.pitches.get(key)
+  }
+
+  /**
+  Move the note of the slice under the cursor a semitone.
+  */
+  private moveNote(step: 1 | -1): void {
+    if (this.state.kind !== 'instrument') {
+      this.set({
+        message: 'Notes are for instruments: K makes this set one',
+      })
+      return
+    }
+
+    const index = sliceIndexAt(this.slices(), this.state.cursor)
+    const slice = this.slices()[index]
+    const current = this.noteOf(index)
+    if (!slice || !current) {
+      this.set({ message: 'Move the cursor onto a slice first' })
+      return
+    }
+
+    // A slice with no clear note starts at middle C.
+    const note =
+      current.note === undefined
+        ? DEFAULT_NOTE
+        : clamp(current.note + step, 0, 127)
+    if (note === current.note) {
+      this.set({ message: `Slice ${index + 1} is already ${noteName(note)}` })
+      return
+    }
+
+    // A note moved back to the one found is no longer set by hand.
+    const noteOverrides: Record<number, number> = Object.fromEntries(
+      Object.entries(this.state.noteOverrides).filter(
+        ([start]) => Number(start) !== slice.start
+      )
+    )
+    if (note !== current.detected) {
+      noteOverrides[slice.start] = note
+    }
+
+    this.change(
+      { noteOverrides },
+      `Slice ${index + 1}: ${noteName(note)}${note === current.detected ? ' (as found)' : ' (set by hand)'}`
+    )
+  }
+
   private save(typed: string): void {
-    const { take, trim, markers, gain, name, folder } = this.state
+    const {
+      take,
+      trim,
+      markers,
+      gain,
+      name = 'sample',
+      folder,
+      kind,
+    } = this.state
     if (!take) {
       return
     }
 
-    const wanted = typed.trim() === '' ? (name ?? 'sample') : typed.trim()
+    const wanted = typed.trim() === '' ? name : typed.trim()
+    const notes =
+      kind === 'instrument'
+        ? this.slices().map((_, index) => this.noteOf(index)?.note)
+        : undefined
     const data =
       gain === 1
         ? take.data
@@ -1164,18 +1471,20 @@ export class Sampler {
         { data, sampleRate: take.sampleRate, trim, markers },
         {
           directory: this.options.directory,
-          // Saving under the name it was opened as writes over that set.
+          // Saving under the name of the set's own folder writes over it;
+          // any other name, even one another set has, makes a new set.
           replace:
             folder !== undefined &&
-            name !== undefined &&
-            wanted === name &&
-            path.dirname(folder) === this.options.directory,
+            path.dirname(folder) === this.options.directory &&
+            safeName(wanted) === path.basename(folder),
+          kind,
+          notes,
         }
       )
       if (gain !== 1) {
         // The saved take is the louder one from now on.
         this.state = { ...this.state, take: { ...take, data } }
-        this.playable = undefined
+        this.forgetTakeWork()
         this.history = []
       }
 
@@ -1186,7 +1495,7 @@ export class Sampler {
         folder: saved.folder,
         dirty: false,
         sets: this.readSets(),
-        message: `Saved ${saved.manifest.slices.length} slices to ${saved.folder}`,
+        message: this.savedMessage(saved.manifest.slices, saved.folder),
       })
     } catch (error) {
       this.set({
@@ -1226,6 +1535,9 @@ export type Action =
   | 'normalize'
   | 'takeBack'
   | 'save'
+  | 'kind'
+  | 'noteUp'
+  | 'noteDown'
   | 'open'
   | 'up'
   | 'down'
@@ -1248,3 +1560,13 @@ const NOT_CHOP = new Set<Action>([
 ])
 
 const isChopAction = (action: Action) => !NOT_CHOP.has(action)
+
+/**
+The keys that still work while the help is showing.
+*/
+const WHILE_HELP = new Set<Action>(['help', 'silence', 'quit'])
+
+/**
+The keys that still work while recording: Enter stops it.
+*/
+const WHILE_RECORDING = new Set<Action>(['record', 'help', 'silence', 'quit'])

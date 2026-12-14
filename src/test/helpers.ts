@@ -43,6 +43,29 @@ export const hits = (
   return data
 }
 
+/**
+A take with a sine note at each MIDI note in turn, starting a quarter
+second in and half a second apart, with silence between, at `RATE`.
+*/
+export const tones = (notes: readonly number[], seconds = 2): Float32Array => {
+  const data = new Float32Array(Math.round(seconds * RATE))
+  for (const [index, note] of notes.entries()) {
+    const frequency = 440 * 2 ** ((note - 69) / 12)
+    const start = Math.round((0.25 + index * 0.5) * RATE)
+    for (let frame = 0; frame < RATE * 0.3; frame++) {
+      if (start + frame < data.length) {
+        data[start + frame] =
+          0.5 *
+          Math.sin((2 * Math.PI * frequency * frame) / RATE) *
+          Math.min(1, frame / 40) *
+          Math.exp(-frame / (RATE * 0.5))
+      }
+    }
+  }
+
+  return data
+}
+
 export class FakePlayer {
   readonly sampleRate = RATE
   played: Array<{ sound: Float32Array; options: PlayOptions }> = []
@@ -73,9 +96,12 @@ export class FakeRecorder {
   stopped = 0
   callbacks: Parameters<StartRecording>[0] | undefined
 
+  // `endAtStart`: how the recording has already ended by the time it
+  // starts, as when it fills up or the recorder quits at once.
   constructor(
     public data: Float32Array | undefined,
-    public problems: string[] = []
+    public problems: string[] = [],
+    public endAtStart?: RecordingEnd
   ) {}
 
   start: StartRecording = async (callbacks) => {
@@ -91,7 +117,7 @@ export class FakeRecorder {
       } satisfies StartedRecording
     }
 
-    let end: RecordingEnd | undefined
+    let end: RecordingEnd | undefined = this.endAtStart
     const recording: Recording = {
       recorder: 'fake',
       sampleRate: RATE,
@@ -110,6 +136,11 @@ export class FakeRecorder {
         return data
       },
     }
+    if (end !== undefined) {
+      // Too soon for tSampler to know which recording it was.
+      callbacks.onEnd(end)
+    }
+
     return { recording, problems: [], failures: [], unavailable: [] }
   }
 }

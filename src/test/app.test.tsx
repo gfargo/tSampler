@@ -3,8 +3,13 @@ import test from 'ava'
 import { render } from 'ink-testing-library'
 import React from 'react'
 import App, { MIN_COLUMNS, MIN_ROWS } from '../ui/app.js'
-import { columnOf, sliceNumberRow, waveformRows } from '../ui/waveform.js'
-import { delay, hits, makeSampler, RATE } from './helpers.js'
+import {
+  columnOf,
+  frameOf,
+  sliceNumberRow,
+  waveformRows,
+} from '../ui/waveform.js'
+import { delay, hits, makeSampler, RATE, tones } from './helpers.js'
 
 const strip = (text = '') => stripVTControlCharacters(text)
 
@@ -142,4 +147,191 @@ test('slice numbers sit where each slice starts', (t) => {
   t.is(row.map((segment) => segment.text).join(''), '▼1   ▼2   ')
   t.is(columnOf(99, { start: 0, end: 100 }, 10), 9)
   t.is(columnOf(100, { start: 0, end: 100 }, 10), -1)
+})
+
+test('keys typed in one go after S go into the name', async (t) => {
+  const { sampler, stdin, unmount } = renderApp()
+  sampler.setTake({ data: hits([0.5, 1, 1.5]), sampleRate: RATE })
+  sampler.act('detect')
+  await delay(20)
+  stdin.write('sx')
+  await delay(20)
+  t.is(sampler.getState().saveName, 'take-20261214-2130x')
+  // X went into the name instead of removing a cut.
+  t.is(sampler.slices().length, 3)
+  unmount()
+})
+
+test('an instrument shows the note of the slice under the cursor', async (t) => {
+  const { sampler, lastFrame, stdin, unmount } = renderApp()
+  sampler.setTake({ data: tones([57, 60, 64]), sampleRate: RATE }, 'chord')
+  await delay(20)
+  stdin.write('t')
+  await delay(20)
+  t.notRegex(strip(lastFrame()), /note /v)
+  stdin.write('k')
+  await delay(20)
+  let frame = strip(lastFrame())
+  t.regex(frame, /Chop {2}chord · instrument \(not saved\)/v)
+  t.regex(frame, /slice 1 of 3: .+ {2}· {2}note A3 {2}· {2}cursor/v)
+  stdin.write(']')
+  await delay(20)
+  t.regex(strip(lastFrame()), /slice 2 of 3: .+note C4 {2}·/v)
+  // Up arrow.
+  stdin.write('\u{1B}[A')
+  await delay(20)
+  frame = strip(lastFrame())
+  t.regex(frame, /note C#4 \(by hand\)/v)
+  t.regex(frame, /Slice 2: C#4 \(set by hand\)/v)
+  unmount()
+})
+
+test('a slice with no clear note says so', async (t) => {
+  const { sampler, lastFrame, stdin, unmount } = renderApp()
+  sampler.setTake({ data: hits([0.5, 1]), sampleRate: RATE })
+  await delay(20)
+  stdin.write('k')
+  await delay(20)
+  t.regex(strip(lastFrame()), /no clear note/v)
+  unmount()
+})
+
+test('the saved sets say which are instruments', async (t) => {
+  const made = makeSampler()
+  made.sampler.setTake({ data: tones([57, 60]), sampleRate: RATE }, 'keys')
+  made.sampler.act('kind')
+  made.sampler.act('save')
+  made.sampler.typeName('', 'return')
+  made.sampler.setTake({ data: hits([0.5]), sampleRate: RATE }, 'drums')
+  made.sampler.act('save')
+  made.sampler.typeName('', 'return')
+  made.sampler.act('switchScreen')
+  const { lastFrame, stdin, unmount } = render(
+    <App
+      soundOn
+      sampler={made.sampler}
+      outputName="pacat"
+      directory={made.directory}
+      size={{ columns: 80, rows: 24 }}
+    />
+  )
+  let frame = strip(lastFrame())
+  t.regex(frame, /keys +1 slices · instrument/v)
+  t.regex(frame, /drums +1 slices {2}just now/v)
+  stdin.write('l')
+  await delay(20)
+  frame = strip(lastFrame())
+  t.regex(frame, /Load a saved set/v)
+  t.regex(frame, /keys +1 slices · instrument/v)
+  unmount()
+})
+
+test('the wave can be drawn from peaks worked out before', (t) => {
+  const input = {
+    data: new Float32Array(100),
+    view: { start: 0, end: 100 },
+    columns: 4,
+    rows: 2,
+    trim: { start: 0, end: 100 },
+    slices: [{ start: 0, end: 100 }],
+    cursor: 0,
+  }
+  const silent = waveformRows(input).map((row) =>
+    row.map((segment) => segment.text).join('')
+  )
+  t.deepEqual(silent, ['▁▁▁▁', '▔▔▔▔'])
+  const loud = waveformRows({
+    ...input,
+    peaks: Array.from({ length: 4 }, () => ({ min: -1, max: 1 })),
+  }).map((row) => row.map((segment) => segment.text).join(''))
+  t.deepEqual(loud, ['████', '████'])
+})
+
+test('the Load screen marks the chosen set', async (t) => {
+  const made = makeSampler()
+  made.sampler.setTake({ data: hits([0.5]), sampleRate: RATE })
+  for (const name of ['first', 'second']) {
+    made.sampler.act('save')
+    while (made.sampler.getState().saveName !== '') {
+      made.sampler.typeName('', 'backspace')
+    }
+
+    made.sampler.typeName(name, undefined)
+    made.sampler.typeName('', 'return')
+  }
+
+  const { lastFrame, stdin, unmount } = render(
+    <App
+      soundOn
+      sampler={made.sampler}
+      outputName="pacat"
+      directory={made.directory}
+      size={{ columns: 80, rows: 24 }}
+    />
+  )
+  stdin.write('l')
+  await delay(20)
+  const chosen = () =>
+    strip(lastFrame())
+      .split('\n')
+      .filter((line) => line.includes('› '))
+  t.is(chosen().length, 1)
+  const before = chosen()[0]!
+  stdin.write('\u{1B}[B')
+  await delay(20)
+  t.is(chosen().length, 1)
+  t.not(chosen()[0], before)
+  t.regex(strip(lastFrame()), /↑ ↓ choose {2}Enter open {2}Esc back/v)
+  unmount()
+})
+
+test('the start-up notice stays until the first key', async (t) => {
+  const made = makeSampler()
+  const { lastFrame, stdin, unmount } = render(
+    <App
+      sampler={made.sampler}
+      soundOn={false}
+      outputName="none"
+      directory={made.directory}
+      notice="No recorder is installed"
+      size={{ columns: 80, rows: 24 }}
+    />
+  )
+  let frame = strip(lastFrame())
+  t.regex(frame, /No recorder is installed/v)
+  t.regex(frame, /sound: off/v)
+  stdin.write('?')
+  await delay(20)
+  frame = strip(lastFrame())
+  t.notRegex(frame, /No recorder is installed/v)
+  unmount()
+})
+
+test('a question about unsaved slices shows until the next key', async (t) => {
+  const { sampler, lastFrame, stdin, unmount } = renderApp()
+  sampler.setTake({ data: hits([0.5, 1]), sampleRate: RATE })
+  sampler.act('save')
+  sampler.typeName('', 'return')
+  sampler.act('detect')
+  await delay(20)
+  stdin.write('l')
+  await delay(20)
+  t.regex(
+    strip(lastFrame()),
+    /These slices aren’t saved\. L again opens another set; S saves them\./v
+  )
+  stdin.write('\u{1B}[C')
+  await delay(20)
+  t.notRegex(strip(lastFrame()), /These slices aren’t saved/v)
+  unmount()
+})
+
+test('columns and frames map onto each other', (t) => {
+  const view = { start: 100, end: 200 }
+  t.is(columnOf(100, view, 10), 0)
+  t.is(columnOf(150, view, 10), 5)
+  t.is(columnOf(99, view, 10), -1)
+  t.is(columnOf(5, { start: 0, end: 0 }, 10), -1)
+  t.is(frameOf(0, view, 10), 100)
+  t.is(frameOf(5, view, 10), 150)
 })

@@ -39,6 +39,11 @@ export type WaveformInput = {
   The frame being played, and the slice it is in (-1 for the whole take).
   */
   playing?: { frame: number; slice: number }
+  /**
+  `waveformPeaks(data, view, columns)`, when it is already worked out: it
+  reads every frame in the view, so the screen keeps it between frames.
+  */
+  peaks?: ReadonlyArray<{ min: number; max: number }>
 }
 
 const sameStyle = (a: CellStyle, b: CellStyle) =>
@@ -96,9 +101,9 @@ export const waveformRows = ({
   cursor,
   gain = 1,
   playing,
+  peaks = waveformPeaks(data, view, columns),
 }: WaveformInput): Segment[][] => {
   const half = Math.max(1, Math.floor(rows / 2))
-  const peaks = waveformPeaks(data, view, columns)
   const cursorColumn = columnOf(cursor, view, columns)
   const playColumn = playing ? columnOf(playing.frame, view, columns) : -1
   const styles: CellStyle[] = []

@@ -17,7 +17,8 @@ Record a take from your mic, or open a WAV file, trim it, and chop it into slice
 - **Cut by hand** with a cursor that snaps to the nearest zero crossing, so slices don't click
 - **Play any slice** from `1`–`0` or under the cursor, with the playing slice lit up in the wave
 - **Saved sets** of `take.wav`, `01.wav`, `02.wav`… and a `slices.json` you can open again to recut
-- **Undo** for every cut, trim and level change
+- **Hits or an instrument**: save a set as one-shots for pads, or as notes to play from a keyboard, with each slice's note found for you
+- **Undo** for every cut, trim, level and note change
 
 ## Install
 
@@ -72,6 +73,8 @@ The wave fills the screen, with each slice in its own color and its number above
 | `I` / `O`           | Start or end the take at the cursor                        |
 | `Z` / `Shift+Z`     | Trim the silence at both ends / keep the whole take        |
 | `N`                 | Make it louder, up to just under full scale; again to undo |
+| `K`                 | Save as hits or as an instrument (see below)               |
+| `↑` `↓`             | Move the slice's note a semitone (instrument sets)         |
 | `Backspace`         | Take back the last change                                  |
 | `S`                 | Save the slices                                            |
 | `L`                 | Load a saved set                                           |
@@ -80,7 +83,16 @@ The wave fills the screen, with each slice in its own color and its number above
 | `?`                 | Show every key                                             |
 | `Ctrl+Z` / `Ctrl+C` | Suspend / quit                                             |
 
-If you try to record, load or quit with slices you haven't saved, tSampler asks first: press the same key again to go on, or `S` to save.
+If you try to record, load or quit with slices you haven't saved, or quit while recording, tSampler asks first: press the same key again to go on, or `S` to save. While a take is coming in, only `Enter` (to stop), `Esc`, `?` and `Ctrl+C` do anything.
+
+### Hits and instruments
+
+A set is saved as one of two kinds, and the other apps play it to match:
+
+- **Hits**, the default, are one-shots: a chopped drum loop, a stab, a word. Each slice goes on a pad of its own.
+- **An instrument** is a sound to play as notes, from a keyboard in tPiano or tBass: a sung or played note, or a few of them. Each slice is saved with the note it sounds at, and the apps pitch the nearest one up or down to each key.
+
+`K` switches between the two. In an instrument, the line under the wave shows the note tSampler hears in the slice under the cursor, such as `note A3`, or `no clear note` for a drum hit or noise. If it hears the wrong note, or none, `↑` and `↓` move that slice's note a semitone (a slice with no clear note starts at middle C), and the line says `(by hand)`. Slices with no note are saved without one, and the save says how many. A note moved by hand stays with its slice while you cut elsewhere, and `Backspace` takes it back like any other change.
 
 ### Saving and loading
 
@@ -92,12 +104,13 @@ drum-loop/
   01.wav         each slice, trimmed and at the level you set
   02.wav
   ...
-  slices.json    where the trim and the cuts are, so you can open it to recut
+  slices.json    where the trim and the cuts are, whether it's hits or an
+                 instrument, and each slice's note, so you can open it to recut
 ```
 
 Sets are kept in one folder that every tSoundKit app shares: `~/.config/tsoundkit/slices` on Linux, `~/Library/Application Support/tsoundkit/slices` on macOS and `%APPDATA%\tsoundkit\slices` on Windows. Set `TSOUNDKIT_SLICES_DIR` to an absolute path, or pass `--folder`, to keep them somewhere else.
 
-Saving under the name of the set you opened replaces it. Any other name that's taken gets a number added, so nothing is overwritten by accident.
+Saving under the name of the set you opened (its folder's name) replaces it. Any other name that's taken gets a number added, so nothing is overwritten by accident. A silent take has nothing to save, so `S` says so instead of asking for a name.
 
 ![Loading a saved set](media/tsampler-load.png)
 
@@ -147,7 +160,7 @@ yarn test     # build, then run the tests
 yarn lint     # prettier and xo
 ```
 
-- Recording, trimming, finding hits, cutting and saving slice sets come from [tSoundKit](https://github.com/gfargo/tSoundKit) (`@gfargo/tsoundkit/record` and `@gfargo/tsoundkit/slices`), so any of the apps can use them.
+- Recording, trimming, finding hits, cutting and saving slice sets come from [tSoundKit](https://github.com/gfargo/tSoundKit) (`@gfargo/tsoundkit/record` and `@gfargo/tsoundkit/slices`), and finding a slice's note from `@gfargo/tsoundkit/instrument`, so any of the apps can use them.
 - `src/sampler.ts` is the sampler itself, with no UI: the Ink app in `src/ui` only renders its state and sends it keys.
 - `src/audio` holds the slice player and the sound output.
 

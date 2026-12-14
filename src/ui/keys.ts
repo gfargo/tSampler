@@ -113,6 +113,21 @@ export const OWN: ReadonlyArray<{
     keys: [{ char: 'n' }],
     label: 'Make it louder / as recorded',
   },
+  {
+    action: 'kind',
+    keys: [{ char: 'k' }],
+    label: 'Save as hits or as an instrument',
+  },
+  {
+    action: 'noteUp',
+    keys: [{ name: 'up' }],
+    label: 'Move the slice’s note up a semitone',
+  },
+  {
+    action: 'noteDown',
+    keys: [{ name: 'down' }],
+    label: 'Move the slice’s note down a semitone',
+  },
   { action: 'save', keys: [{ char: 's' }], label: 'Save the slices' },
   { action: 'open', keys: [{ char: 'l' }], label: 'Load a saved set' },
   {
@@ -247,6 +262,10 @@ export const HELP_SECTIONS: ReadonlyArray<
       own('wholeTake'),
       own('normalize'),
     ],
+  ],
+  [
+    'Hits or instrument',
+    [own('kind'), ['↑ ↓', 'Move the slice’s note (instrument sets)']],
   ],
   ['Files', [own('save'), own('open'), own('switchScreen')]],
   ['App', [shared('help'), shared('suspend'), shared('quit')]],

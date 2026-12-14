@@ -1,8 +1,18 @@
 import { useApp, useInput, useWindowSize } from 'ink'
-import React, { useEffect, useState, useSyncExternalStore } from 'react'
+import React, {
+  useEffect,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+} from 'react'
 import { splitKeys } from '@gfargo/tsoundkit/keys'
 import { decibels } from '@gfargo/tsoundkit/record'
-import { sliceIndexAt } from '@gfargo/tsoundkit/slices'
+import { noteName } from '@gfargo/tsoundkit/instrument'
+import {
+  sliceIndexAt,
+  waveformPeaks,
+  type SliceSetEntry,
+} from '@gfargo/tsoundkit/slices'
 import { CannotSuspendError, suspendToShell } from '@gfargo/tsoundkit/terminal'
 import { Box, HelpScreen, Text } from '@gfargo/tsoundkit/ink'
 import {
@@ -41,6 +51,12 @@ const meter = (peak: number, width: number) => {
   const filled = Math.round(Math.min(1, peak) * width)
   return '█'.repeat(filled) + '░'.repeat(width - filled)
 }
+
+/**
+A saved set's line in a list: how many slices, and how it plays.
+*/
+const setSummary = (set: SliceSetEntry) =>
+  `${String(set.slices).padStart(3)} slices${set.kind === 'instrument' ? ' · instrument' : ''}`
 
 const ago = (date: Date, now: Date) => {
   const minutes = Math.round((now.getTime() - date.getTime()) / 60_000)
@@ -127,7 +143,8 @@ function RecordScreen({
               {'  '}
               {set.name.padEnd(Math.min(28, width - 24))}
               <Text dimColor>
-                {String(set.slices).padStart(3)} slices{'  '}
+                {setSummary(set)}
+                {'  '}
                 {ago(set.modified, now)}
               </Text>
             </Text>
@@ -162,7 +179,8 @@ function OpenScreen({
           <Text key={set.folder} inverse={chosen} wrap="truncate">
             {chosen ? '› ' : '  '}
             {set.name.padEnd(Math.min(28, width - 26))}
-            {String(set.slices).padStart(3)} slices{'  '}
+            {setSummary(set)}
+            {'  '}
             {ago(set.modified, now)}
           </Text>
         )
@@ -193,6 +211,13 @@ function ChopScreen({
       }
     : undefined
   const rows = Math.max(2, height - 3)
+  // The peaks read every frame in view, so they are worked out again only
+  // when the view moves, not each time the playhead or cursor does.
+  const { start, end } = state.view
+  const peaks = useMemo(
+    () => waveformPeaks(take.data, { start, end }, width),
+    [take.data, start, end, width]
+  )
   const lines = waveformRows({
     data: take.data,
     view: state.view,
@@ -203,6 +228,7 @@ function ChopScreen({
     cursor: state.cursor,
     gain: state.gain,
     playing,
+    peaks,
   })
   const rate = take.sampleRate
   const startText = formatSeconds(state.view.start / rate)
@@ -215,6 +241,17 @@ function ChopScreen({
     `cursor ${formatSeconds(state.cursor / rate)}`,
     `hits ${Math.round(state.sensitivity * 100)}%`,
   ]
+  if (slice && state.kind === 'instrument') {
+    const note = sampler.noteOf(current)
+    parts.splice(
+      1,
+      0,
+      note?.note === undefined
+        ? 'no clear note'
+        : `note ${noteName(note.note)}${note.byHand ? ' (by hand)' : ''}`
+    )
+  }
+
   if (state.gain !== 1) {
     parts.push(`${(20 * Math.log10(state.gain)).toFixed(1)} dB`)
   }
@@ -237,7 +274,7 @@ function ChopScreen({
 
 const FOOTER: Record<SamplerState['screen'], string> = {
   record: 'Enter record  L load  Tab chop  ? keys  Ctrl+C quit',
-  chop: 'Space play  M cut  T hits  E even  I O trim  S save  ? keys',
+  chop: 'Space play  M cut  T hits  E even  I O trim  K kind  S save  ? keys',
   open: '↑ ↓ choose  Enter open  Esc back',
 }
 
@@ -274,8 +311,10 @@ export default function App({
 
   useInput((input, key) => {
     setShowNotice(false)
-    if (state.saveName !== undefined) {
-      for (const [character, characterKey] of splitKeys(input, key)) {
+    // Several keys can come at once (a paste, or fast typing), and S among
+    // them starts the name: the keys after it are the name.
+    for (const [character, characterKey] of splitKeys(input, key)) {
+      if (sampler.getState().saveName !== undefined) {
         if (characterKey.eventType === 'release') {
           continue
         }
@@ -291,12 +330,10 @@ export default function App({
         } else if (!characterKey.ctrl && !characterKey.meta) {
           sampler.typeName(character, undefined)
         }
+
+        continue
       }
 
-      return
-    }
-
-    for (const [character, characterKey] of splitKeys(input, key)) {
       if (character === 'z' && characterKey.ctrl) {
         suspendToShell(suspendTerminal).catch((error: unknown) => {
           console.error(
@@ -332,7 +369,7 @@ export default function App({
   }
 
   const title = state.take
-    ? `${state.name ?? 'new take'}${state.dirty ? ' (not saved)' : ''}`
+    ? `${state.name ?? 'new take'}${state.kind === 'instrument' ? ' · instrument' : ''}${state.dirty ? ' (not saved)' : ''}`
     : ''
   const sound = soundOn ? `sound: ${outputName}` : 'sound: off'
   const screenName: Record<SamplerState['screen'], string> = {
