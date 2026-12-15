@@ -147,7 +147,14 @@ export const OWN: ReadonlyArray<{
   },
 ]
 
-const SLICE_KEYS = '1234567890'
+/**
+The slice keys: 1 to 9 play slices 1 to 9 and 0 plays slice 10, without
+Shift. The shared key check calls them `slices`.
+*/
+export const SLICES: ActionKeys = {
+  keys: [...'1234567890'].map((char) => ({ char, shift: false })),
+  label: 'Play slice 1–10',
+}
 
 /**
 What a key press means on `screen`, or undefined.
@@ -189,14 +196,10 @@ export const actionFor = (
   }
 
   const press = normalizeKey(input, key, { keepDelete: true })
-  const slot = SLICE_KEYS.indexOf(press.char)
-  if (
-    slot !== -1 &&
-    press.name === undefined &&
-    !press.shift &&
-    !press.ctrl &&
-    !press.meta
-  ) {
+  const slot = SLICES.keys.findIndex((binding) =>
+    matchesBinding(binding, press)
+  )
+  if (slot !== -1) {
     return `slice${slot + 1}`
   }
 
@@ -238,7 +241,7 @@ export const HELP_SECTIONS: ReadonlyArray<
     [
       shared('record'),
       shared('playStop'),
-      ['1–9, 0', 'Play slice 1–10'],
+      ['1–9, 0', SLICES.label],
       own('playTake'),
       shared('silence'),
     ],
