@@ -1,7 +1,11 @@
 import test from 'ava'
 import type { Key } from 'ink'
-import { keyClashes } from '@gfargo/tsoundkit/keymap'
-import { actionFor, HELP_SECTIONS, OWN, SHARED } from '../ui/keys.js'
+import {
+  describeKeyDifference,
+  unexpectedKeyDifferences,
+  type ActionKeys,
+} from '@gfargo/tsoundkit/keymap'
+import { actionFor, HELP_SECTIONS, OWN, SHARED, SLICES } from '../ui/keys.js'
 
 const key = (change: Partial<Key> = {}): Key => ({
   upArrow: false,
@@ -98,11 +102,48 @@ test('key releases do nothing', (t) => {
   t.is(actionFor('t', key({ eventType: 'release' }), 'chop'), undefined)
 })
 
-test('no two actions share a key', (t) => {
-  const own = Object.fromEntries(
+/**
+TSampler's own keys as the shared key check names them: each own action,
+and the slice keys as `slices`.
+*/
+const OWN_KEYS: Record<string, ActionKeys> = {
+  ...Object.fromEntries(
     OWN.map((each) => [each.action, { keys: each.keys, label: each.label }])
+  ),
+  slices: SLICES,
+}
+
+test('the keys differ from the shared list only where tSoundKit knows why', (t) => {
+  const differences = unexpectedKeyDifferences('tsampler', SHARED, OWN_KEYS)
+  t.deepEqual(
+    differences.map(
+      ({ status, difference }) =>
+        `${status}: ${describeKeyDifference(difference)}`
+    ),
+    []
   )
-  t.deepEqual(keyClashes({ ...SHARED, ...own }), [])
+})
+
+test('the check finds a key that moves', (t) => {
+  const moved = unexpectedKeyDifferences('tsampler', SHARED, {
+    ...OWN_KEYS,
+    save: { keys: [{ char: '\\' }], label: 'Save the slices' },
+  })
+  t.true(
+    moved.some(
+      ({ status, difference }) =>
+        status === 'unexpected' && difference.kind === 'clash'
+    )
+  )
+})
+
+test('the slice keys play slices 1 to 10, and not with Shift or Ctrl', (t) => {
+  t.is(actionFor('5', key(), 'chop'), 'slice5')
+  t.is(actionFor('9', key(), 'chop'), 'slice9')
+  t.is(actionFor('0', key(), 'record'), 'slice10')
+  t.is(actionFor('1', key({ shift: true }), 'chop'), undefined)
+  t.is(actionFor('1', key({ ctrl: true }), 'chop'), undefined)
+  t.is(actionFor('1', key({ meta: true }), 'chop'), undefined)
 })
 
 test('the help names every key with a label', (t) => {
