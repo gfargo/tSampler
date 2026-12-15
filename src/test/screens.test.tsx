@@ -210,7 +210,7 @@ test('the Record footer offers Tab only with a take, and L only with sets', (t) 
     'recordTake'
   )
   t.regex(footerText('recordTake', 80), /Tab chop/v)
-  t.is(footerText('record', 80, ['L']), 'Enter record  ? keys  Ctrl+C quit')
+  t.is(footerText('record', 80, ['L']), 'Enter record  ? help  Ctrl+C quit')
 })
 
 test('a first start says what to press, with no keys that do nothing', async (t) => {
@@ -219,7 +219,7 @@ test('a first start says what to press, with no keys that do nothing', async (t)
   const frame = strip(lastFrame())
   t.regex(frame, /Press Enter to record, and again to stop\./v)
   t.regex(frame, /Or open a WAV file: tsampler loop\.wav/v)
-  t.regex(frame, /Enter record {2}\? keys {2}Ctrl\+C quit/v)
+  t.regex(frame, /Enter record {2}\? help {2}Ctrl\+C quit/v)
   t.notRegex(frame, /Tab|L load/v)
   unmount()
 })

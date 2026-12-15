@@ -35,6 +35,7 @@ test('--help lists the keys without a terminal', (t) => {
     result.stdout,
     /Backspace +Take back the last change\n {4}Ctrl\+Y +Bring back the last change taken back/v
   )
+  t.regex(result.stdout, /Keys: app\n {4}\?, \/ +Show or hide the help/v)
 })
 
 test('list prints the saved sets, in a script too', (t) => {

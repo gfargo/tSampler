@@ -618,19 +618,19 @@ const FOOTERS = {
   record: [
     ['Enter', 'record', 0],
     ['L', 'load', 2],
-    ['?', 'keys', 0],
+    ['?', 'help', 0],
     ['Ctrl+C', 'quit', 1],
   ],
   recordTake: [
     ['Enter', 'record', 0],
     ['L', 'load', 2],
     ['Tab', 'chop', 1],
-    ['?', 'keys', 0],
+    ['?', 'help', 0],
     ['Ctrl+C', 'quit', 1],
   ],
   recording: [
     ['Enter', 'stop', 0],
-    ['?', 'keys', 1],
+    ['?', 'help', 1],
     ['Ctrl+C', 'quit', 2],
   ],
   chop: [
@@ -641,7 +641,7 @@ const FOOTERS = {
     ['I O', 'trim', 5],
     ['K', 'kind', 6],
     ['S', 'save', 1],
-    ['?', 'keys', 0],
+    ['?', 'help', 0],
   ],
   open: [
     ['↑ ↓', 'choose', 0],

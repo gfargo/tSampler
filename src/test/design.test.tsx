@@ -103,16 +103,34 @@ test('the status line leaves parts out instead of cutting it off', (t) => {
   t.is(text(fitParts(parts, 5)), 'Slice 1 of 3')
 })
 
-test('the footer drops the least used keys to fit, never ? keys', (t) => {
+test('the footer drops the least used keys to fit, never ? help', (t) => {
   t.is(
     footerText('chop', 80),
-    'Space play  M cut  T hits  E even  I O trim  K kind  S save  ? keys'
+    'Space play  M cut  T hits  E even  I O trim  K kind  S save  ? help'
   )
   const narrow = footerText('chop', 48)
   t.true(narrow.length <= 48)
-  t.regex(narrow, /^Space play {2}M cut {2}T hits .*S save {2}\? keys$/v)
+  t.regex(narrow, /^Space play {2}M cut {2}T hits .*S save {2}\? help$/v)
   t.notRegex(narrow, /…/v)
-  t.is(footerText('chop', 10), 'Space play  ? keys')
+  t.is(footerText('chop', 10), 'Space play  ? help')
+})
+
+test('every footer that names the help says ? help', (t) => {
+  for (const kind of ['record', 'recordTake', 'recording', 'chop'] as const) {
+    t.regex(footerText(kind, 200), /\? help/v)
+  }
+
+  for (const kind of [
+    'record',
+    'recordTake',
+    'recording',
+    'chop',
+    'open',
+    'help',
+    'naming',
+  ] as const) {
+    t.notRegex(footerText(kind, 200), /keys/v)
+  }
 })
 
 test('the footer follows what is on the screen', (t) => {
@@ -241,7 +259,7 @@ test('a narrow window keeps the status and footer whole', async (t) => {
   await delay(20)
   const frame = strip(lastFrame())
   t.regex(frame, /Slice 1 of 3 {2}· {2}0\.\d\d–1\.\d\d s/v)
-  t.regex(frame, /\? keys/v)
+  t.regex(frame, /\? help/v)
   t.notRegex(frame.split('\n').slice(-4).join('\n'), /…/v)
   unmount()
 })
@@ -273,7 +291,7 @@ test('while recording, the levels so far are drawn and Enter stops', async (t) =
   const frame = strip(lastFrame())
   t.regex(frame, /█{5}/v)
   t.regex(frame, /-48 +-24 +-12 +-6 +0/v)
-  t.regex(frame, /Enter stop {2}\? keys/v)
+  t.regex(frame, /Enter stop {2}\? help/v)
   t.is(sampler.getState().recording!.levels.length, 20)
   unmount()
 })
