@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.2.0](https://github.com/gfargo/tSampler/compare/v0.1.2...v0.2.0) (2026-12-15)
+
+
+### 🌟 New Features
+
+* / opens the help and the footer says ? help, like the other apps ([38397cb](https://github.com/gfargo/tSampler/commit/38397cbe9990175a1d7d6a6e97aa7729fbe24621))
+* Ctrl+Y brings back what Backspace took back ([a4c1cff](https://github.com/gfargo/tSampler/commit/a4c1cff237b648245e28c1782528516769ef4aba))
+
 ## [0.1.2](https://github.com/gfargo/tSampler/compare/v0.1.1...v0.1.2) (2026-12-15)
 
 
