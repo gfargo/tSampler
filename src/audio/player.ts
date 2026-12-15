@@ -56,7 +56,14 @@ export class SlicePlayer implements Renderer {
   private readonly fading: Voice[] = []
   private renderedFrame = 0
 
-  constructor(readonly sampleRate: number) {}
+  /**
+  `outputLatency`: seconds between rendering a frame and hearing it, so the
+  playhead shows what is heard rather than what was last rendered.
+  */
+  constructor(
+    readonly sampleRate: number,
+    private readonly outputLatency: () => number = () => 0
+  ) {}
 
   get frame(): number {
     return this.renderedFrame
@@ -100,9 +107,13 @@ export class SlicePlayer implements Renderer {
       return undefined
     }
 
+    const heard = Math.max(
+      0,
+      voice.position - Math.round(this.outputLatency() * this.sampleRate)
+    )
     return {
       label: voice.label,
-      frame: voice.origin + Math.round(voice.position * voice.scale),
+      frame: voice.origin + Math.round(heard * voice.scale),
     }
   }
 

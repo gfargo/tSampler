@@ -332,6 +332,25 @@ test('a name with accents is kept as typed and saved plainly', (t) => {
   t.deepEqual(fs.readdirSync(directory), ['cafe'])
 })
 
+test('saving louder says how many samples clipped', (t) => {
+  const quiet = hits([0.25], 2, 0.1)
+  const loud = hits([1.5], 2, 0.9)
+  const { sampler } = makeSampler()
+  sampler.setTake({
+    data: quiet.map((value, index) => value + loud[index]!),
+    sampleRate: RATE,
+  })
+  sampler.act('detect')
+  sampler.act('nextMarker')
+  sampler.act('trimOut')
+  // Louder to fit the quiet part, then the loud part is kept too.
+  sampler.act('normalize')
+  sampler.act('wholeTake')
+  sampler.act('save')
+  sampler.typeName('', 'return')
+  t.regex(sampler.getState().message!, /^Saved .*; \d+ samples clipped$/v)
+})
+
 test('Esc leaves the name prompt without saving', (t) => {
   const { sampler, directory } = makeSampler()
   sampler.setTake(take())
@@ -395,6 +414,22 @@ test('L with nothing saved says where sets go', (t) => {
   sampler.act('open')
   t.is(sampler.getState().screen, 'record')
   t.is(sampler.getState().message, `No saved slices yet in ${directory}`)
+})
+
+test('a long recording keeps drawing its newest levels', async (t) => {
+  const { sampler, recorder } = makeSampler()
+  sampler.act('record')
+  await delay()
+  // 70 seconds of steady sound in blocks of 1024 frames at 44.1 kHz.
+  const block = 1024 / 44_100
+  for (let seconds = block; seconds < 70; seconds += block) {
+    recorder.callbacks!.onLevel(0.5, seconds)
+  }
+
+  sampler.tick()
+  const levels = sampler.getState().recording!.levels.slice(-80)
+  t.is(levels.length, 80)
+  t.true(levels.every((level) => level > 0))
 })
 
 test('Enter records, and Enter again stops and opens the take to cut', async (t) => {

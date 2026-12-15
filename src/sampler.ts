@@ -218,26 +218,27 @@ const MAX_LEVELS = 1000
 /**
 `levels` with `peak` in each step from `from` to `to` seconds. A block of
 sound can span several steps, and the steps it reaches into get its peak.
+`dropped` is how many of the first steps `levels` no longer holds.
 */
 export const addLevel = (
   levels: readonly number[],
   peak: number,
-  from: number,
-  to: number
+  { from, to }: { from: number; to: number },
+  dropped = 0
 ): number[] => {
   const next = [...levels]
-  const first = Math.max(0, Math.floor(from / LEVEL_STEP))
+  const first = Math.max(dropped, Math.floor(from / LEVEL_STEP))
   // A hair under, so a block ending on a step's edge stays out of it.
   const last = Math.max(first, Math.ceil(to / LEVEL_STEP - 1e-9) - 1)
   for (let step = first; step <= last; step++) {
-    next[step] = Math.max(next[step] ?? 0, peak)
+    next[step - dropped] = Math.max(next[step - dropped] ?? 0, peak)
   }
 
   for (let step = 0; step < next.length; step++) {
     next[step] ??= 0
   }
 
-  return next.length > MAX_LEVELS ? next.slice(-MAX_LEVELS) : next
+  return next
 }
 
 /**
@@ -338,9 +339,10 @@ export class Sampler {
   private history: Snapshot[] = []
   private recording: Recording | undefined
   private live = { peak: 0, seconds: 0 }
-  private levels: { values: number[]; seconds: number } = {
+  private levels: { values: number[]; seconds: number; dropped: number } = {
     values: [],
     seconds: 0,
+    dropped: 0,
   }
 
   private evenStep = -1
@@ -939,7 +941,7 @@ export class Sampler {
 
     this.options.player.stop()
     this.live = { peak: 0, seconds: 0 }
-    this.levels = { values: [], seconds: 0 }
+    this.levels = { values: [], seconds: 0, dropped: 0 }
     this.set({
       screen: 'record',
       playing: undefined,
@@ -957,14 +959,18 @@ export class Sampler {
         onLevel: (peak, seconds) => {
           // The meter falls back slowly, so short hits stay readable.
           this.live = { peak: Math.max(peak, this.live.peak * 0.85), seconds }
+          const values = addLevel(
+            this.levels.values,
+            peak,
+            { from: this.levels.seconds, to: seconds },
+            this.levels.dropped
+          )
+          // Only the newest are kept, counting the steps let go.
+          const over = Math.max(0, values.length - MAX_LEVELS)
           this.levels = {
-            values: addLevel(
-              this.levels.values,
-              peak,
-              this.levels.seconds,
-              seconds
-            ),
+            values: over > 0 ? values.slice(over) : values,
             seconds,
+            dropped: this.levels.dropped + over,
           }
         },
         onEnd: (end) => {
@@ -1564,10 +1570,23 @@ export class Sampler {
       kind === 'instrument'
         ? this.slices().map((_, index) => this.noteOf(index)?.note)
         : undefined
+    // Samples in the saved part that end up past full scale are cut off.
+    let clipped = 0
     const data =
       gain === 1
         ? take.data
-        : take.data.map((value) => clamp(value * gain, -1, 1))
+        : take.data.map((value, index) => {
+            const louder = value * gain
+            if (
+              Math.abs(louder) > 1 &&
+              index >= trim.start &&
+              index < trim.end
+            ) {
+              clipped++
+            }
+
+            return clamp(louder, -1, 1)
+          })
     try {
       const saved = saveSliceSet(
         wanted,
@@ -1598,7 +1617,10 @@ export class Sampler {
         folder: saved.folder,
         dirty: false,
         sets: this.readSets(),
-        message: this.savedMessage(saved.manifest.slices, saved.folder),
+        message:
+          clipped === 0
+            ? this.savedMessage(saved.manifest.slices, saved.folder)
+            : `${this.savedMessage(saved.manifest.slices, saved.folder)}; ${clipped} ${clipped === 1 ? 'sample' : 'samples'} clipped`,
       })
     } catch (error) {
       this.set({
