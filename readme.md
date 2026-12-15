@@ -144,7 +144,7 @@ tSampler records through a program on your `PATH` and tries them in this order:
 - macOS: `rec` from SoX, then FFmpeg's AVFoundation input
 - Windows: SoX
 
-Each records the system's default input. To pick another mic, use `--record-command`. On macOS the first recording asks for permission to use the microphone, for the terminal you run tSampler in.
+Each records the system's default input. To pick another mic, use `--record-command`. On macOS the first recording asks for permission to use the microphone, for the terminal you run tSampler in. Some terminals never ask, and a take then comes in as pure silence: turn the terminal on in System Settings > Privacy & Security > Microphone, then quit and reopen it. tSampler says so when a take on a Mac is silent all through.
 
 If none is installed, tSampler says so when it starts, and still opens WAV files and saved sets.
 

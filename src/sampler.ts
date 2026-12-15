@@ -1,5 +1,6 @@
 import os from 'node:os'
 import path from 'node:path'
+import process from 'node:process'
 import type {
   RecordingEnd,
   Recording,
@@ -158,6 +159,11 @@ export type SamplerOptions = {
   directory: string
   now?: () => Date
   onQuit?: () => void
+  /**
+  The system it runs on, for advice about a silent mic (default
+  `process.platform`).
+  */
+  platform?: NodeJS.Platform
 }
 
 type Snapshot = Pick<
@@ -205,6 +211,19 @@ export const withoutLastWord = (name: string): string => {
 
   return characters.slice(0, end).join('')
 }
+
+/**
+What to say about a take with no sound in it. A take that is exactly zero
+all through on a Mac is what macOS records when the terminal hasn't been
+allowed to use the microphone, so that gets the setting to change.
+*/
+export const silentTakeAdvice = (
+  data: Float32Array,
+  platform: NodeJS.Platform = process.platform
+): string =>
+  platform === 'darwin' && data.every((sample) => sample === 0)
+    ? 'nothing came in, so allow your terminal in System Settings > Privacy & Security > Microphone and restart it'
+    : 'it is silent, so check the mic or try --input'
 
 /**
 How many seconds each of a recording's `levels` covers.
@@ -1099,7 +1118,7 @@ export class Sampler {
     const seconds = formatSeconds(data.length / take.sampleRate)
     notes.unshift(`Recorded ${seconds} with ${recording.recorder}`)
     if (trim.end <= trim.start) {
-      notes.push('it is silent, so check the mic or try --input')
+      notes.push(silentTakeAdvice(data, this.options.platform))
     } else if (recording.maxPeak >= CLIP_LEVEL) {
       notes.push('it clipped, so record a little quieter')
     }

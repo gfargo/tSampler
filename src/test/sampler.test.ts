@@ -6,6 +6,7 @@ import {
   fitMarkers,
   formatSeconds,
   MIN_SLICE_FRAMES,
+  silentTakeAdvice,
   takeName,
   type Action,
 } from '../sampler.js'
@@ -514,12 +515,43 @@ test('a recorder that fails to start says why', async (t) => {
 test('a silent take says to check the mic', async (t) => {
   const { sampler } = makeSampler({
     recorder: new FakeRecorder(new Float32Array(RATE)),
+    platform: 'linux',
   })
   sampler.act('record')
   await delay()
   sampler.act('record')
   await delay()
   t.regex(sampler.getState().message!, /it is silent, so check the mic/v)
+})
+
+test('a silent take on a Mac points to the Microphone setting', async (t) => {
+  const { sampler } = makeSampler({
+    recorder: new FakeRecorder(new Float32Array(RATE)),
+    platform: 'darwin',
+  })
+  sampler.act('record')
+  await delay()
+  sampler.act('record')
+  await delay()
+  t.regex(
+    sampler.getState().message!,
+    /Privacy & Security > Microphone and restart it/v
+  )
+})
+
+test('silentTakeAdvice tells a blocked Mac mic from a quiet one', (t) => {
+  t.regex(
+    silentTakeAdvice(new Float32Array(10), 'darwin'),
+    /Privacy & Security > Microphone/v
+  )
+  t.regex(
+    silentTakeAdvice(new Float32Array(10).fill(0.0001), 'darwin'),
+    /check the mic or try --input/v
+  )
+  t.regex(
+    silentTakeAdvice(new Float32Array(10), 'linux'),
+    /check the mic or try --input/v
+  )
 })
 
 test('a recording that fills up stops by itself and keeps the take', async (t) => {
