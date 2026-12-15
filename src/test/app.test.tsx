@@ -81,6 +81,32 @@ test('? shows every key', async (t) => {
   unmount()
 })
 
+test('/ shows every key too, and closes them again', async (t) => {
+  const { lastFrame, stdin, sampler, unmount } = renderApp({
+    columns: 100,
+    rows: 30,
+  })
+  stdin.write('/')
+  await delay(20)
+  t.true(sampler.getState().showHelp)
+  t.regex(strip(lastFrame()), /\?, \/ +Show or hide the help/v)
+  stdin.write('/')
+  await delay(20)
+  t.false(sampler.getState().showHelp)
+  unmount()
+})
+
+test('/ opens the help while a take is coming in', async (t) => {
+  const { stdin, sampler, unmount } = renderApp()
+  stdin.write('\r')
+  await delay(20)
+  stdin.write('/')
+  await delay(20)
+  t.true(sampler.getState().showHelp)
+  t.not(sampler.getState().recording, undefined)
+  unmount()
+})
+
 test('the meter shows while recording', async (t) => {
   const { lastFrame, stdin, recorder, sampler, unmount } = renderApp()
   stdin.write('\r')

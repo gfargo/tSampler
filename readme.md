@@ -82,10 +82,10 @@ A new take opens as one slice. Cut it up with `T` (at every hit), `E` (into equa
 | `L`                    | Load a saved set                                           |
 | `Tab`                  | Switch between Record and Chop                             |
 | `Esc`                  | Stop the sound, or go back                                 |
-| `?`                    | Show every key                                             |
+| `?` (or `/`)           | Show every key                                             |
 | `Ctrl+Z` / `Ctrl+C`    | Suspend / quit                                             |
 
-If you try to record, load or quit with slices you haven't saved, or quit while recording, tSampler asks first: press the same key again to go on, or `S` to save. While a take is coming in, only `Enter` (to stop), `Esc`, `?` and `Ctrl+C` do anything.
+If you try to record, load or quit with slices you haven't saved, or quit while recording, tSampler asks first: press the same key again to go on, or `S` to save. While a take is coming in, only `Enter` (to stop), `Esc`, `?` (or `/`) and `Ctrl+C` do anything.
 
 ### Hits and instruments
 

@@ -78,6 +78,22 @@ test('Ctrl+Y brings back, and Y alone does nothing', (t) => {
   )
 })
 
+test('/ opens the help beside ?, as in tPiano, tDrums, tBass and tSynth', (t) => {
+  for (const screen of ['record', 'chop', 'open'] as const) {
+    t.is(actionFor('/', key(), screen), 'help')
+    t.is(actionFor('?', key({ shift: true }), screen), 'help')
+  }
+
+  t.is(actionFor('/', key({ ctrl: true }), 'chop'), undefined)
+  t.is(actionFor('/', key({ eventType: 'release' }), 'chop'), undefined)
+})
+
+test('the help names / beside ?', (t) => {
+  const section = HELP_SECTIONS.find(([title]) => title === 'App')
+  t.truthy(section)
+  t.deepEqual(section![1][0], ['?, /', 'Show or hide the help'])
+})
+
 test('key releases do nothing', (t) => {
   t.is(actionFor('t', key({ eventType: 'release' }), 'chop'), undefined)
 })
