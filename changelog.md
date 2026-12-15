@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.1.1](https://github.com/gfargo/tSampler/compare/v0.1.0...v0.1.1) (2026-12-15)
+
+
+### 🐞 Bug Fixes
+
+* point to the Mac's Microphone setting when a take is silent ([a3f54d6](https://github.com/gfargo/tSampler/commit/a3f54d6bbc6de7796f7bf5c839dcad1ac2893d5f))
+* point to the Mac's Microphone setting when a take is silent all through ([d508b96](https://github.com/gfargo/tSampler/commit/d508b9602bcc1e05daa2c4d46ea97f2c5611eccb))
+
 ## 0.1.0 (2026-12-15)
 
 
