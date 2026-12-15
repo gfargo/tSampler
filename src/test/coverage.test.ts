@@ -143,13 +143,13 @@ test('a take that clipped says to record quieter', async (t) => {
   )
 })
 
-test('Enter while the recorder starts or stops is ignored', async (t) => {
+test('Enter while the recorder starts starts no second one', async (t) => {
   const { sampler, recorder } = makeSampler()
   sampler.act('record')
   sampler.act('record')
   await delay()
   t.is(recorder.started, 1)
-  t.is(sampler.getState().recording?.status, 'recording')
+  t.is(recorder.stopped, 1)
 })
 
 test('L with unsaved slices opens the list on the second press', (t) => {

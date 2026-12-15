@@ -355,6 +355,11 @@ export class Sampler {
   private onsets = new Map<string, number[]>()
   private pitches = new Map<string, number | undefined>()
   private closed = false
+  /**
+  Enter was pressed again while the recorder was starting: stop it as soon
+  as it has.
+  */
+  private stopWhenStarted = false
 
   constructor(private readonly options: SamplerOptions) {
     this.state = { ...this.state, sets: this.readSets() }
@@ -926,6 +931,14 @@ export class Sampler {
       return
     }
 
+    if (recording?.status === 'starting') {
+      this.stopWhenStarted = true
+      this.set({
+        message: 'Starting the recorder… it stops as soon as it starts',
+      })
+      return
+    }
+
     if (recording !== undefined) {
       return
     }
@@ -942,6 +955,7 @@ export class Sampler {
     this.options.player.stop()
     this.live = { peak: 0, seconds: 0 }
     this.levels = { values: [], seconds: 0, dropped: 0 }
+    this.stopWhenStarted = false
     this.set({
       screen: 'record',
       playing: undefined,
@@ -1017,6 +1031,9 @@ export class Sampler {
     const { end } = started.recording
     if (end !== undefined && end.kind !== 'stopped') {
       await this.stopRecording(end)
+    } else if (this.stopWhenStarted) {
+      this.stopWhenStarted = false
+      await this.stopRecording()
     }
   }
 
