@@ -609,8 +609,12 @@ export class Sampler {
       }
 
       default: {
-        // Keep what a folder name can hold; saving makes it safe anyway.
-        const typed = text.replaceAll(/[^\w \-]/gv, '')
+        // Keep letters and digits in any language, spaces, - and _; saving
+        // makes the name safe for a folder anyway.
+        const typed = text.replaceAll(
+          /[^\p{Letter}\p{Mark}\p{Number} \-_]/gv,
+          ''
+        )
         this.set({ saveName: (current + typed).slice(0, 40) })
       }
     }
