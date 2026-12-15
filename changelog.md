@@ -1,0 +1,40 @@
+# Changelog
+
+## 0.1.0 (2026-12-15)
+
+
+### 🌟 New Features
+
+* design pass on the record, chop, load and save screens ([94209ec](https://github.com/gfargo/tSampler/commit/94209ec85333d416e4be355a4f3ff33d4a7a3a52))
+* design pass on the record, chop, load and save screens ([8adb6d4](https://github.com/gfargo/tSampler/commit/8adb6d4d2a199d692dfd4b8f12127bc2e5850d69)), refs [#4](https://github.com/gfargo/tSampler/issues/4) [#5](https://github.com/gfargo/tSampler/issues/5)
+* draw the playhead apart from the slices ([41180f2](https://github.com/gfargo/tSampler/commit/41180f229fe319bc1dd4b6d7ed2ada070afed0fc))
+* polish the chop and record screens ([f7d54c0](https://github.com/gfargo/tSampler/commit/f7d54c00a0c0758d3b32fb21a35b8354429509ec))
+* polish the chop and record screens ([d27efb4](https://github.com/gfargo/tSampler/commit/d27efb44b05ff842353c8da807cea550d36e9817))
+* save a set as hits or as an instrument, with each slice's note ([40e14e9](https://github.com/gfargo/tSampler/commit/40e14e951fc0a3e01ae7636bb0c909c3823a21cc))
+* tSampler, a sampler that records from the mic and cuts takes into slices ([6c16eb7](https://github.com/gfargo/tSampler/commit/6c16eb7d4aa7946064eea72e16754f9cbc3194af))
+
+
+### 🐞 Bug Fixes
+
+* guard saving, recording and keys against edge cases ([a6e4c25](https://github.com/gfargo/tSampler/commit/a6e4c253247a5944369304b0d162bd963a66753e))
+* keep accented letters when typing a save name ([e55842a](https://github.com/gfargo/tSampler/commit/e55842a18bd3afd093d31c043e0d0634d63cb83f))
+* keep the record wave moving on long takes ([a7a00a7](https://github.com/gfargo/tSampler/commit/a7a00a7be20d439335036eb141fc44ea1dd890e7))
+* move the playhead with the sound you hear ([4335bd5](https://github.com/gfargo/tSampler/commit/4335bd5bbfe48a9aff6e9d6a3177394c6334abbb))
+* say how many samples clipped when saving a louder take ([92a6643](https://github.com/gfargo/tSampler/commit/92a66437ecf82cc62c08e6c429898730124a8687))
+* stop a take when Enter is pressed while the recorder starts ([b40d4ad](https://github.com/gfargo/tSampler/commit/b40d4ad37d5cb8b70281e6da32f99f4a1e43312d))
+
+
+### 📝 Documentation
+
+* retake the screenshots after the design passes ([e0292b9](https://github.com/gfargo/tSampler/commit/e0292b9b31243f62afe4fdd8c5277041256882b3))
+* retake the screenshots after the design passes ([9f9abd3](https://github.com/gfargo/tSampler/commit/9f9abd3b2cd0bf986bdf957a1a88ddf70477bc9b))
+
+
+### ✅ Tests
+
+* cover playback, recorder failures, history and the lists ([25d6c65](https://github.com/gfargo/tSampler/commit/25d6c65315510b32d6558fb4fbbf7e45cdc31afc))
+
+
+### 🚀 Performance Improvements
+
+* keep the waveform peaks and found hits between frames ([932d17b](https://github.com/gfargo/tSampler/commit/932d17b987b053f0dc8361d20aa6585a7db8d0f4))
