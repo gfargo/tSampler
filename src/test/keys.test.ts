@@ -31,6 +31,7 @@ test('the shared keys do what they do in the other apps', (t) => {
   t.is(actionFor('', key({ return: true }), 'chop'), 'record')
   t.is(actionFor(' ', key(), 'chop'), 'playStop')
   t.is(actionFor('', key({ backspace: true }), 'chop'), 'takeBack')
+  t.is(actionFor('y', key({ ctrl: true }), 'chop'), 'bringBack')
   t.is(actionFor('\\', key(), 'chop'), 'clear')
   t.is(actionFor('?', key({ shift: true }), 'chop'), 'help')
   t.is(actionFor('', key({ escape: true }), 'chop'), 'silence')
@@ -67,6 +68,16 @@ test('in the list of sets, arrows and Enter choose', (t) => {
   t.is(actionFor('', key({ escape: true }), 'open'), 'silence')
 })
 
+test('Ctrl+Y brings back, and Y alone does nothing', (t) => {
+  t.is(actionFor('y', key({ ctrl: true }), 'record'), 'bringBack')
+  t.is(actionFor('y', key(), 'chop'), undefined)
+  t.is(actionFor('Y', key({ shift: true }), 'chop'), undefined)
+  t.is(
+    actionFor('y', key({ ctrl: true, eventType: 'release' }), 'chop'),
+    undefined
+  )
+})
+
 test('key releases do nothing', (t) => {
   t.is(actionFor('t', key({ eventType: 'release' }), 'chop'), undefined)
 })
@@ -96,4 +107,16 @@ test('the help has the keys for hits and instruments', (t) => {
     section![1].map(([keys]) => keys),
     ['K', '↑ ↓']
   )
+})
+
+test('the help names Ctrl+Y under Backspace', (t) => {
+  const section = HELP_SECTIONS.find(([title]) => title === 'Cut')
+  t.truthy(section)
+  const rows = section![1]
+  const backspace = rows.findIndex(([keys]) => keys === 'Backspace')
+  t.not(backspace, -1)
+  t.deepEqual(rows[backspace + 1], [
+    'Ctrl+Y',
+    'Bring back the last change taken back',
+  ])
 })

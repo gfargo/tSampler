@@ -172,7 +172,7 @@ type Snapshot = Pick<
 >
 
 /**
-Changes Backspace can take back.
+Changes Backspace can take back, and Ctrl+Y can bring back.
 */
 export const MAX_HISTORY = 100
 
@@ -374,6 +374,10 @@ export class Sampler {
 
   private readonly listeners = new Set<() => void>()
   private history: Snapshot[] = []
+  /**
+  Changes Backspace took back, the last one last, for Ctrl+Y.
+  */
+  private future: Snapshot[] = []
   private recording: Recording | undefined
   private live = { peak: 0, seconds: 0 }
   private levels: { values: number[]; seconds: number; dropped: number } = {
@@ -814,6 +818,11 @@ export class Sampler {
         break
       }
 
+      case 'bringBack': {
+        this.bringBack()
+        break
+      }
+
       case 'save': {
         this.askName()
         break
@@ -883,16 +892,18 @@ export class Sampler {
   }
 
   /**
-  Make a change Backspace can take back.
+  Make a change Backspace can take back. Whatever was taken back can't be
+  brought back after it.
   */
   private change(changes: Partial<Snapshot>, message: string): void {
-    const { trim, markers, gain, kind, noteOverrides } = this.state
-    this.history.push({ trim, markers, gain, kind, noteOverrides })
-    if (this.history.length > MAX_HISTORY) {
-      this.history.shift()
-    }
-
+    remember(this.history, this.snapshot())
+    this.future = []
     this.set({ ...changes, dirty: true, message })
+  }
+
+  private snapshot(): Snapshot {
+    const { trim, markers, gain, kind, noteOverrides } = this.state
+    return { trim, markers, gain, kind, noteOverrides }
   }
 
   private takeBack(): void {
@@ -902,12 +913,28 @@ export class Sampler {
       return
     }
 
+    remember(this.future, this.snapshot())
+    this.restore(last, 'Took back the last change')
+  }
+
+  private bringBack(): void {
+    const next = this.future.pop()
+    if (!next) {
+      this.set({ message: 'Nothing to bring back' })
+      return
+    }
+
+    remember(this.history, this.snapshot())
+    this.restore(next, 'Brought back the last change')
+  }
+
+  private restore(snapshot: Snapshot, message: string): void {
     const lastFrame = Math.max(0, this.takeLength() - 1)
     this.set({
-      ...last,
+      ...snapshot,
       dirty: true,
       cursor: clamp(this.state.cursor, 0, lastFrame),
-      message: 'Took back the last change',
+      message,
     })
   }
 
@@ -933,6 +960,7 @@ export class Sampler {
   ): void {
     this.options.player.stop()
     this.history = []
+    this.future = []
     this.forgetTakeWork()
     this.set({
       screen: 'chop',
@@ -1662,6 +1690,7 @@ export class Sampler {
         this.state = { ...this.state, take: { ...take, data } }
         this.forgetTakeWork()
         this.history = []
+        this.future = []
       }
 
       this.set({
@@ -1713,6 +1742,7 @@ export type Action =
   | 'wholeTake'
   | 'normalize'
   | 'takeBack'
+  | 'bringBack'
   | 'save'
   | 'kind'
   | 'noteUp'
@@ -1725,6 +1755,16 @@ export type Action =
   | 'help'
   | 'silence'
   | 'quit'
+
+/**
+Keep `snapshot` in `stack`, dropping the oldest past MAX_HISTORY.
+*/
+const remember = (stack: Snapshot[], snapshot: Snapshot): void => {
+  stack.push(snapshot)
+  if (stack.length > MAX_HISTORY) {
+    stack.shift()
+  }
+}
 
 const NOT_CHOP = new Set<Action>([
   'record',

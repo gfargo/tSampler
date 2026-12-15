@@ -46,6 +46,7 @@ const CHOP_ACTIONS: readonly Action[] = [
   'noteUp',
   'noteDown',
   'takeBack',
+  'bringBack',
   'save',
 ]
 
@@ -122,6 +123,95 @@ test('M cuts at the cursor, X removes the nearest cut, Backspace takes back', (t
   t.deepEqual(sampler.getState().markers, [])
   sampler.act('takeBack')
   t.is(sampler.getState().message, 'Nothing to take back')
+})
+
+test('Ctrl+Y brings back what Backspace took back, the last first', (t) => {
+  const { sampler } = makeSampler()
+  sampler.setTake(take())
+  sampler.act('detect')
+  const hitMarkers = sampler.getState().markers
+  sampler.act('even')
+  const evenMarkers = sampler.getState().markers
+  sampler.act('takeBack')
+  sampler.act('takeBack')
+  t.deepEqual(sampler.getState().markers, [])
+
+  sampler.act('bringBack')
+  t.is(sampler.getState().message, 'Brought back the last change')
+  t.deepEqual(sampler.getState().markers, hitMarkers)
+  t.true(sampler.getState().dirty)
+  sampler.act('bringBack')
+  t.deepEqual(sampler.getState().markers, evenMarkers)
+  sampler.act('bringBack')
+  t.is(sampler.getState().message, 'Nothing to bring back')
+  t.deepEqual(sampler.getState().markers, evenMarkers)
+
+  // What was brought back can be taken back again.
+  sampler.act('takeBack')
+  t.deepEqual(sampler.getState().markers, hitMarkers)
+})
+
+test('Ctrl+Y with nothing taken back says so', (t) => {
+  const { sampler } = makeSampler()
+  sampler.setTake(take())
+  sampler.act('detect')
+  const { markers } = sampler.getState()
+  sampler.act('bringBack')
+  t.is(sampler.getState().message, 'Nothing to bring back')
+  t.is(sampler.getState().markers, markers)
+})
+
+test('a new change ends what Ctrl+Y can bring back', (t) => {
+  const { sampler } = makeSampler()
+  sampler.setTake(take())
+  sampler.act('detect')
+  sampler.act('takeBack')
+  sampler.act('kind')
+  sampler.act('bringBack')
+  t.is(sampler.getState().message, 'Nothing to bring back')
+  t.deepEqual(sampler.getState().markers, [])
+  t.is(sampler.getState().kind, 'instrument')
+})
+
+test('Ctrl+Y brings back a trim, a level and a kind too', (t) => {
+  const { sampler } = makeSampler()
+  sampler.setTake(take())
+  sampler.act('wholeTake')
+  sampler.act('normalize')
+  sampler.act('kind')
+  const changed = sampler.getState()
+  for (let press = 0; press < 3; press++) {
+    sampler.act('takeBack')
+  }
+
+  t.is(sampler.getState().kind, 'hits')
+  t.is(sampler.getState().gain, 1)
+  for (let press = 0; press < 3; press++) {
+    sampler.act('bringBack')
+  }
+
+  const { trim, gain, kind } = sampler.getState()
+  t.deepEqual(trim, changed.trim)
+  t.is(gain, changed.gain)
+  t.is(kind, 'instrument')
+})
+
+test('a new take, or saving a louder one, forgets what was taken back', (t) => {
+  const { sampler } = makeSampler()
+  sampler.setTake(take())
+  sampler.act('detect')
+  sampler.act('takeBack')
+  sampler.setTake(take())
+  sampler.act('bringBack')
+  t.is(sampler.getState().message, 'Nothing to bring back')
+
+  sampler.act('normalize')
+  sampler.act('detect')
+  sampler.act('takeBack')
+  sampler.act('save')
+  sampler.typeName('', 'return')
+  sampler.act('bringBack')
+  t.is(sampler.getState().message, 'Nothing to bring back')
 })
 
 test('a marker outside the trim is refused', (t) => {

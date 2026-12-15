@@ -13,7 +13,8 @@ import type { Action, Screen } from '../sampler.js'
 
 /**
 The keys tSampler shares with tPiano, tDrums and tBand, so Enter records,
-Space plays, Backspace takes back and ? shows the help in all of them.
+Space plays, Backspace takes back, Ctrl+Y brings back and ? shows the help
+in all of them.
 tSampler has no tempo, click, grid or MIDI, so those keys are its own here.
 */
 export const SHARED: Partial<Record<SharedAction, ActionKeys>> = keyMap({
@@ -21,6 +22,7 @@ export const SHARED: Partial<Record<SharedAction, ActionKeys>> = keyMap({
   playStop: { label: 'Play the slice under the cursor / stop' },
   takeBackNote: { label: 'Take back the last change' },
   takeBackLayer: undefined,
+  bringBack: { label: 'Bring back the last change taken back' },
   clear: { label: 'Clear every marker' },
   tempoDown: undefined,
   tempoUp: undefined,
@@ -35,6 +37,7 @@ const SHARED_ACTIONS: Partial<Record<SharedAction, Action>> = {
   record: 'record',
   playStop: 'playStop',
   takeBackNote: 'takeBack',
+  bringBack: 'bringBack',
   clear: 'clear',
   help: 'help',
   silence: 'silence',
@@ -252,6 +255,7 @@ export const HELP_SECTIONS: ReadonlyArray<
       own('even'),
       shared('clear'),
       shared('takeBackNote'),
+      shared('bringBack'),
     ],
   ],
   [
