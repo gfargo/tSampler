@@ -1,3 +1,4 @@
+import os from 'node:os'
 import path from 'node:path'
 import type {
   RecordingEnd,
@@ -239,6 +240,23 @@ export const addLevel = (
   }
 
   return next
+}
+
+/**
+"1 slice", "2 slices".
+*/
+export const slicesText = (count: number) =>
+  `${count} ${count === 1 ? 'slice' : 'slices'}`
+
+/**
+`folder` with the home folder as ~.
+*/
+const homeShort = (folder: string) => {
+  const home = os.homedir()
+  return home.length > 1 &&
+    (folder === home || folder.startsWith(home + path.sep))
+    ? `~${folder.slice(home.length)}`
+    : folder
 }
 
 /**
@@ -819,7 +837,7 @@ export class Sampler {
   private askName(): void {
     if (this.state.trim.end <= this.state.trim.start) {
       this.set({
-        message: 'Nothing to save: the take is silent (Shift+Z keeps it all)',
+        message: 'Nothing to save: it’s silent (Shift+Z keeps it all)',
       })
       return
     }
@@ -833,8 +851,8 @@ export class Sampler {
     this.change(
       { kind },
       kind === 'instrument'
-        ? 'An instrument: each slice is saved with its note (K: hits)'
-        : 'Hits: each slice is a one-shot for a pad (K: instrument)'
+        ? 'Instrument: each slice keeps its note (K: hits)'
+        : 'Hits: each slice is a one-shot (K: instrument)'
     )
   }
 
@@ -946,8 +964,7 @@ export class Sampler {
     if (!confirmed && this.state.dirty) {
       this.set({
         confirm: 'record',
-        message:
-          'These slices aren’t saved. Enter again records over them; S saves them.',
+        message: 'Not saved. Enter again records over it, S saves',
       })
       return
     }
@@ -1094,8 +1111,7 @@ export class Sampler {
     if (!confirmed && this.state.recording !== undefined) {
       this.set({
         confirm: 'quit',
-        message:
-          'Still recording. Ctrl+C again quits without keeping it; Enter stops.',
+        message: 'Still recording. Ctrl+C again quits without the take',
       })
       return
     }
@@ -1103,7 +1119,7 @@ export class Sampler {
     if (!confirmed && this.state.dirty) {
       this.set({
         confirm: 'quit',
-        message: 'These slices aren’t saved. Ctrl+C again quits; S saves them.',
+        message: 'Not saved. Ctrl+C again quits, S saves',
       })
       return
     }
@@ -1136,8 +1152,7 @@ export class Sampler {
     if (!confirmed && this.state.dirty) {
       this.set({
         confirm: 'open',
-        message:
-          'These slices aren’t saved. L again opens another set; S saves them.',
+        message: 'Not saved. L again loads another set, S saves',
       })
       return
     }
@@ -1167,7 +1182,8 @@ export class Sampler {
 
     const problem = this.openSet(set.folder)
     this.set({
-      message: problem ?? `Opened ${set.name}: ${this.slices().length} slices`,
+      message:
+        problem ?? `Opened ${set.name}: ${slicesText(this.slices().length)}`,
     })
   }
 
@@ -1303,14 +1319,14 @@ export class Sampler {
     if (markers.length === 0) {
       this.change(
         { markers },
-        `No hits found at ${percent}% sensitivity, so it's one slice. Period finds quieter hits`
+        `No hits found at ${percent}%. Period finds quieter hits`
       )
       return
     }
 
     this.change(
       { markers },
-      `Found ${markers.length + 1} hits at ${percent}%. Comma finds fewer, period more`
+      `Found ${markers.length + 1} hits at ${percent}%. Comma: fewer, period: more`
     )
   }
 
@@ -1490,8 +1506,10 @@ export class Sampler {
     slices: ReadonlyArray<{ note?: number }>,
     folder: string
   ): string {
+    // The set's name first, so a narrow window cuts the folder it is in.
+    const where = `${path.basename(folder)}, in ${homeShort(path.dirname(folder))}`
     if (this.state.kind === 'hits') {
-      return `Saved ${slices.length} slices to ${folder}`
+      return `Saved ${slicesText(slices.length)} to ${where}`
     }
 
     const without = slices.filter((slice) => slice.note === undefined).length
@@ -1499,7 +1517,7 @@ export class Sampler {
       without === 0
         ? ''
         : ` (${without} with no clear note: ↑ ↓ give ${without === 1 ? 'it' : 'them'} one)`
-    return `Saved ${slices.length} slices as an instrument to ${folder}${missing}`
+    return `Saved ${slicesText(slices.length)} as an instrument${missing} to ${where}`
   }
 
   /**

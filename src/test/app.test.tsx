@@ -219,13 +219,13 @@ test('the saved sets say which are instruments', async (t) => {
     />
   )
   let frame = strip(lastFrame())
-  t.regex(frame, /keys +1 slices · instrument/v)
-  t.regex(frame, /drums +1 slices {2}just now/v)
+  t.regex(frame, /keys +1 slice · instrument/v)
+  t.regex(frame, /drums +1 slice {3}just now/v)
   stdin.write('l')
   await delay(20)
   frame = strip(lastFrame())
   t.regex(frame, /Load a saved set/v)
-  t.regex(frame, /keys +1 slices · instrument/v)
+  t.regex(frame, /keys +1 slice · instrument/v)
   unmount()
 })
 
@@ -319,13 +319,10 @@ test('a question about unsaved slices shows until the next key', async (t) => {
   await delay(20)
   stdin.write('l')
   await delay(20)
-  t.regex(
-    strip(lastFrame()),
-    /These slices aren’t saved\. L again opens another set; S saves them\./v
-  )
+  t.regex(strip(lastFrame()), /Not saved\. L again loads another set, S saves/v)
   stdin.write('\u{1B}[C')
   await delay(20)
-  t.notRegex(strip(lastFrame()), /These slices aren’t saved/v)
+  t.notRegex(strip(lastFrame()), /Not saved\./v)
   unmount()
 })
 

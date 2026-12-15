@@ -15,7 +15,7 @@ Record a take from your mic, or open a WAV file, trim it, and chop it into slice
 - **Silence trimmed for you** at both ends of a take, with your own start and end a key away
 - **Cut at every hit**, with a sensitivity you can turn up and down, or into 2, 4, 8 or 16 equal slices
 - **Cut by hand** with a cursor that snaps to the nearest zero crossing, so slices don't click
-- **Play any slice** from `1`–`0` or under the cursor, with the playing slice lit up in the wave
+- **Play any slice** from `1`–`0` or under the cursor, with the playing slice lit up and a playhead that shows where it is
 - **Saved sets** of `take.wav`, `01.wav`, `02.wav`… and a `slices.json` you can open again to recut
 - **Hits or an instrument**: save a set as one-shots for pads, or as notes to play from a keyboard, with each slice's note found for you
 - **Undo** for every cut, trim, level and note change
@@ -55,6 +55,8 @@ When you stop, tSampler trims the silence from both ends and opens the take on t
 ![A drum loop cut into fifteen slices at each hit](media/tsampler-chop.png)
 
 The wave fills the screen, with each slice in its own color and its number above where it starts. Parts outside the trim are dimmed.
+
+A new take opens as one slice. Cut it up with `T` (at every hit), `E` (into equal slices) or `M` (at the cursor), and the line under the wave says so until you do. While something plays, a bold line runs down the wave where it is, and the status line gives the time.
 
 | Keys                | What they do                                               |
 | ------------------- | ---------------------------------------------------------- |

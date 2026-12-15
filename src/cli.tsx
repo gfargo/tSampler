@@ -164,9 +164,7 @@ if (flags.recordCommand !== undefined) {
 
 const notices: string[] = []
 if (chosen.every((recorder) => !isOnPath(recorder.command))) {
-  notices.push(
-    'No recorder is installed, so Enter can’t record. Open a WAV file instead, or see --help.'
-  )
+  notices.push('Can’t record: no recorder installed (see --help)')
 }
 
 const opening = cli.input[0]

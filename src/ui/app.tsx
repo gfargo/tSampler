@@ -143,7 +143,9 @@ export const meterScale = (width: number): string => {
 A saved set's line in a list: how many slices, and how it plays.
 */
 const setSummary = (set: SliceSetEntry) =>
-  `${String(set.slices).padStart(3)} slices${set.kind === 'instrument' ? ' · instrument' : ''}`
+  `${String(set.slices).padStart(3)} ${set.slices === 1 ? 'slice' : 'slices'}${set.kind === 'instrument' ? ' · instrument' : ''}`.padEnd(
+    '999 slices'.length
+  )
 
 const ago = (date: Date, now: Date) => {
   const minutes = Math.round((now.getTime() - date.getTime()) / 60_000)
@@ -232,9 +234,7 @@ function RecordScreen({
         ) : null}
         <Box marginTop={1}>
           <Text wrap="truncate">
-            {recording.status === 'recording'
-              ? 'Press Enter to stop. The silence at both ends is trimmed for you.'
-              : ' '}
+            {recording.status === 'recording' ? stopHint(width) : ' '}
           </Text>
         </Box>
       </Box>
@@ -248,14 +248,16 @@ function RecordScreen({
   const more = state.sets.length - sets.length
   return (
     <Box flexDirection="column" marginTop={1}>
-      <Text>
-        Press <Text bold>Enter</Text> to record from the mic, then Enter again
-        to stop.
+      <Text wrap="truncate">
+        Press <Text bold>Enter</Text>
+        {width >= 'Press'.length + RECORD_HINT.length + 5
+          ? RECORD_HINT
+          : ' to record, and again to stop.'}
       </Text>
       <Text dimColor>
         {state.take
           ? 'Tab goes back to the take you have open.'
-          : 'Or start tSampler with a WAV file to cut that up instead.'}
+          : 'Or open a WAV file: tsampler loop.wav'}
       </Text>
       <Box marginTop={1} flexDirection="column">
         <Text bold>
@@ -405,6 +407,15 @@ function ChopScreen({
                   style: { bold: true },
                   keep: true,
                 },
+            ...(playing
+              ? [
+                  {
+                    text: `▶ ${formatSeconds(playing.frame / rate)}`,
+                    style: { bold: true },
+                    keep: true,
+                  },
+                ]
+              : []),
             ...(slice
               ? [
                   {
@@ -441,6 +452,96 @@ function ChopScreen({
       />
     </Box>
   )
+}
+
+/**
+What the Record screen says after "Press Enter".
+*/
+const RECORD_HINT = ' to record from the mic, and again to stop.'
+
+/**
+The line under the recording: how to stop, and that the silence is
+trimmed when there is room for it.
+*/
+export const stopHint = (width: number) => {
+  const full =
+    'Press Enter to stop. The silence at both ends is trimmed for you.'
+  return full.length <= width ? full : 'Press Enter to stop.'
+}
+
+/**
+What a take in one slice says under the wave, longest first: how to cut it
+into slices. Keys are in braces.
+*/
+const CUT_HINTS = [
+  'One slice so far. Press {T} to cut at every hit, {E} for equal slices, {M} to cut here',
+  'Press {T} to cut at every hit, {E} for equal slices, {M} to cut here',
+  '{T} cuts at every hit, {E} into equal slices, {M} cuts here',
+  '{T} cuts at hits, {E} equal slices, {M} cuts here',
+] as const
+
+/**
+How to cut a take that is still one slice, in the longest words that fit
+`width`, with the keys in bold.
+*/
+export const cutHint = (width: number): Segment[] => {
+  const hint =
+    CUT_HINTS.find((each) => each.replaceAll(/[\{\}]/gv, '').length <= width) ??
+    CUT_HINTS.at(-1)!
+  return hint
+    .split(/(?<key>\{.\})/v)
+    .filter((part) => part !== '')
+    .map((part) =>
+      part.startsWith('{')
+        ? { text: part.slice(1, -1), style: { bold: true } }
+        : { text: part, style: { dim: true } }
+    )
+}
+
+/**
+What the header shows in `width`: the sound output goes first when it is
+on, then the kind, then the name is cut short, so the screen's name and
+whether the take is saved always show.
+*/
+export const fitHeader = (
+  header: {
+    readonly screen: string
+    readonly name: string | undefined
+    readonly instrument: boolean
+    readonly dirty: boolean
+    readonly sound: string
+    readonly soundOn: boolean
+  },
+  width: number
+): { name: string | undefined; instrument: boolean; sound: boolean } => {
+  const { screen, name, dirty, soundOn } = header
+  let { instrument } = header
+  let sound = true
+  const length = (shownName: string | undefined) =>
+    'tSampler  '.length +
+    screen.length +
+    (shownName === undefined
+      ? 0
+      : 2 +
+        [...shownName].length +
+        (instrument ? ' · instrument'.length : 0) +
+        (dirty ? ' (not saved)'.length : 0)) +
+    (sound ? 1 + header.sound.length : 0)
+  if (soundOn && length(name) > width) {
+    sound = false
+  }
+
+  if (length(name) > width) {
+    instrument = false
+  }
+
+  let shown = name
+  if (name !== undefined && length(name) > width) {
+    const room = Math.max(1, [...name].length - (length(name) - width) - 1)
+    shown = `${[...name].slice(0, room).join('')}…`
+  }
+
+  return { name: shown, instrument, sound }
 }
 
 /**
@@ -517,7 +618,13 @@ const FOOTERS = {
   record: [
     ['Enter', 'record', 0],
     ['L', 'load', 2],
-    ['Tab', 'chop', 3],
+    ['?', 'keys', 0],
+    ['Ctrl+C', 'quit', 1],
+  ],
+  recordTake: [
+    ['Enter', 'record', 0],
+    ['L', 'load', 2],
+    ['Tab', 'chop', 1],
     ['?', 'keys', 0],
     ['Ctrl+C', 'quit', 1],
   ],
@@ -571,8 +678,8 @@ export const footerKind = (state: SamplerState): FooterKind => {
     return 'recording'
   }
 
-  if (state.screen === 'record' && !state.take) {
-    return 'record'
+  if (state.screen === 'record') {
+    return state.take ? 'recordTake' : 'record'
   }
 
   return state.screen === 'chop' && state.take ? 'chop' : state.screen
@@ -580,10 +687,17 @@ export const footerKind = (state: SamplerState): FooterKind => {
 
 /**
 The footer's hints that fit in `width`, leaving out the ones that go first
-rather than cutting the line off.
+rather than cutting the line off, and any keys in `hidden` that do nothing
+right now.
 */
-export const footerText = (kind: FooterKind, width: number): string => {
-  let hints: readonly Hint[] = FOOTERS[kind]
+export const footerText = (
+  kind: FooterKind,
+  width: number,
+  hidden: readonly string[] = []
+): string => {
+  let hints: readonly Hint[] = FOOTERS[kind].filter(
+    ([keys]) => !hidden.includes(keys)
+  )
   const text = (list: readonly Hint[]) =>
     list.map(([keys, label]) => `${keys} ${label}`).join('  ')
   while ([...text(hints)].length > width) {
@@ -731,7 +845,15 @@ export default function App({
   let message: React.ReactNode = <Text> </Text>
   if (state.saveName === undefined) {
     const text = state.message ?? (showNotice ? notice : undefined)
-    if (text !== undefined) {
+    if (
+      text === undefined &&
+      !state.showHelp &&
+      state.screen === 'chop' &&
+      state.take &&
+      sampler.slices().length === 1
+    ) {
+      message = <Line segments={cutHint(inner)} />
+    } else if (text !== undefined) {
       message = (
         <Text
           color={state.confirm === undefined ? undefined : 'yellow'}
@@ -750,6 +872,17 @@ export default function App({
     )
   }
 
+  const header = fitHeader(
+    {
+      screen: screenName[state.screen],
+      name: state.take ? (state.name ?? 'new take') : undefined,
+      instrument: state.kind === 'instrument',
+      dirty: state.dirty,
+      sound,
+      soundOn,
+    },
+    inner
+  )
   return (
     <Box flexDirection="column" paddingX={1} height={rows}>
       <Box justifyContent="space-between">
@@ -759,28 +892,32 @@ export default function App({
           </Text>
           {'  '}
           <Text bold>{screenName[state.screen]}</Text>
-          {state.take ? (
+          {header.name === undefined ? null : (
             <>
               {'  '}
-              {state.name ?? 'new take'}
-              {state.kind === 'instrument' ? (
-                <Text dimColor> · instrument</Text>
-              ) : null}
+              {header.name}
+              {header.instrument ? <Text dimColor> · instrument</Text> : null}
               {state.dirty ? <Text color="yellow"> (not saved)</Text> : null}
             </>
-          ) : null}
+          )}
         </Text>
-        <Text dimColor wrap="truncate">
-          {' '}
-          {sound}
-        </Text>
+        {header.sound ? (
+          <Text dimColor wrap="truncate">
+            {' '}
+            {sound}
+          </Text>
+        ) : null}
       </Box>
       <Box flexDirection="column" flexGrow={1}>
         {main}
       </Box>
       {message}
       <Text dimColor wrap="truncate">
-        {footerText(footerKind(state), inner)}
+        {footerText(
+          footerKind(state),
+          inner,
+          state.sets.length === 0 ? ['L'] : []
+        )}
       </Text>
     </Box>
   )
