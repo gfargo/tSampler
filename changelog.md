@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.1](https://github.com/gfargo/tSampler/compare/v0.2.0...v0.2.1) (2026-12-15)
+
+
+### ✅ Tests
+
+* check keys against the shared list, like tPiano ([a69b1ab](https://github.com/gfargo/tSampler/commit/a69b1ab4534475880caff68096bc94781954a1de))
+
 ## [0.2.0](https://github.com/gfargo/tSampler/compare/v0.1.2...v0.2.0) (2026-12-15)
 
 
