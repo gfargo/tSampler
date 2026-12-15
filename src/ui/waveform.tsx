@@ -7,6 +7,7 @@ export type CellStyle = {
   dim?: boolean
   inverse?: boolean
   bold?: boolean
+  underline?: boolean
 }
 
 export type Segment = { text: string; style: CellStyle }
@@ -50,7 +51,8 @@ const sameStyle = (a: CellStyle, b: CellStyle) =>
   a.color === b.color &&
   a.dim === b.dim &&
   a.inverse === b.inverse &&
-  a.bold === b.bold
+  a.bold === b.bold &&
+  a.underline === b.underline
 
 const pushCell = (row: Segment[], text: string, style: CellStyle) => {
   const last = row.at(-1)
@@ -88,8 +90,9 @@ const sliceAt = (slices: readonly Range[], frame: number) =>
 /**
 The wave drawn as rows of styled text, mirrored about the middle, with
 each slice in its own color, the cut-off ends dim, the cursor in reverse
-video and the playing slice in green. Half-block characters give each row
-two steps of height.
+video and the playing slice in green. Where a slice starts, the empty rows
+show a faint line, so the cuts show without color too. Half-block
+characters give each row two steps of height.
 */
 export const waveformRows = ({
   data,
@@ -108,6 +111,9 @@ export const waveformRows = ({
   const playColumn = playing ? columnOf(playing.frame, view, columns) : -1
   const styles: CellStyle[] = []
   const heights: number[] = []
+  const cuts = new Set(
+    slices.slice(1).map((slice) => columnOf(slice.start, view, columns))
+  )
   for (let column = 0; column < columns; column++) {
     const peak = peaks[column] ?? { min: 0, max: 0 }
     // On a soft curve, so quiet tails and a quiet mic still show.
@@ -115,9 +121,14 @@ export const waveformRows = ({
       Math.min(1, Math.max(-peak.min, peak.max) * gain) ** DRAW_CURVE
     // In half rows, at least one for any sound at all.
     heights.push(level > 0 ? Math.max(1, Math.round(level * half * 2)) : 0)
-    const frame = frameOf(column, view, columns)
-    const inside = frame >= trim.start && frame < trim.end
-    const slice = sliceAt(slices, frame)
+    // A column covers a run of frames: it is inside the trim when any of
+    // them is, and takes the color of the slice its last frame is in, so a
+    // column a slice starts in shows that slice, as its number does.
+    const first = frameOf(column, view, columns)
+    const last = Math.max(first, frameOf(column + 1, view, columns) - 1)
+    const inside = last >= trim.start && first < trim.end
+    const lastSlice = sliceAt(slices, last)
+    const slice = lastSlice === -1 ? sliceAt(slices, first) : lastSlice
     let style: CellStyle = inside
       ? {
           color:
@@ -140,18 +151,12 @@ export const waveformRows = ({
   const lines: Segment[][] = []
   for (let row = 0; row < half * 2; row++) {
     const line: Segment[] = []
-    // Half rows from the middle line out to this row's far edge.
-    const reach = (row < half ? half - row : row - half + 1) * 2
     for (let column = 0; column < columns; column++) {
-      const height = heights[column]!
-      let character = ' '
-      if (height >= reach) {
-        character = '█'
-      } else if (height === reach - 1) {
-        character = row < half ? '▄' : '▀'
-      } else if (height === 0 && (row === half || row === half - 1)) {
-        // Silence shows as a thin line through the middle.
-        character = row === half - 1 ? '▁' : '▔'
+      const character = barCharacter(heights[column]!, row, half)
+
+      if (character === ' ' && cuts.has(column)) {
+        pushCell(line, '│', { ...styles[column]!, dim: true })
+        continue
       }
 
       pushCell(line, character, styles[column]!)
@@ -164,37 +169,178 @@ export const waveformRows = ({
 }
 
 /**
-The row over the wave: each slice's number where it starts.
+The character for one cell of a bar `height` half rows tall each way from
+the middle, in `row` of `half * 2` rows.
+*/
+const barCharacter = (height: number, row: number, half: number): string => {
+  // Half rows from the middle line out to this row's far edge.
+  const reach = (row < half ? half - row : row - half + 1) * 2
+  if (height >= reach) {
+    return '█'
+  }
+
+  if (height === reach - 1) {
+    return row < half ? '▄' : '▀'
+  }
+
+  if (height === 0 && (row === half || row === half - 1)) {
+    // Silence shows as a thin line through the middle.
+    return row === half - 1 ? '▁' : '▔'
+  }
+
+  return ' '
+}
+
+/**
+The levels of a recording so far, newest at the right, drawn like the wave:
+the last `columns` of them, mirrored about the middle.
+*/
+export const levelRows = (
+  levels: readonly number[],
+  columns: number,
+  rows: number,
+  style: CellStyle = {}
+): Segment[][] => {
+  const half = Math.max(1, Math.floor(rows / 2))
+  const shown = levels.slice(-columns)
+  const heights = Array.from({ length: columns }, (_, column) => {
+    const level = shown[column - (columns - shown.length)]
+    if (level === undefined) {
+      return -1
+    }
+
+    const drawn = Math.min(1, level) ** DRAW_CURVE
+    return drawn > 0 ? Math.max(1, Math.round(drawn * half * 2)) : 0
+  })
+  return Array.from({ length: half * 2 }, (_, row) => {
+    const line: Segment[] = []
+    for (const height of heights) {
+      // Columns before the recording started stay empty.
+      pushCell(
+        line,
+        height === -1 ? ' ' : barCharacter(height, row, half),
+        style
+      )
+    }
+
+    return line
+  })
+}
+
+/**
+Write `text` into `cells` from `column`, as far as they go.
+*/
+const writeCells = (
+  cells: Segment[],
+  column: number,
+  text: string,
+  style: CellStyle
+) => {
+  for (const [offset, character] of [...text].entries()) {
+    const cell = cells[column + offset]
+    if (!cell) {
+      break
+    }
+
+    cell.text = character
+    cell.style = style
+  }
+}
+
+/**
+The row over the wave: each slice's number where it starts. A number that
+would run into the next slice's is left off, keeping just its ▼. The
+slice under the cursor is bold and underlined, and the one playing shows
+▶ in green, so both read without color too.
 */
 export const sliceNumberRow = (
   slices: readonly Range[],
   view: Range,
   columns: number,
-  current: number
+  marks: { readonly current: number; readonly playing?: number }
 ): Segment[] => {
-  const cells = Array.from({ length: columns }, () => ({
+  const { current, playing = -2 } = marks
+  const cells: Segment[] = Array.from({ length: columns }, () => ({
     text: ' ',
     style: {},
   }))
-  for (const [index, slice] of slices.entries()) {
-    const column = columnOf(slice.start, view, columns)
-    if (column === -1) {
+  const starts = slices.map((slice) => columnOf(slice.start, view, columns))
+  let free = 0
+  for (const [index, column] of starts.entries()) {
+    if (column === -1 || column < free) {
       continue
     }
 
-    const label = `▼${index + 1}`
-    for (const [offset, character] of [...label].entries()) {
-      const cell = cells[column + offset]
-      if (!cell) {
-        continue
-      }
+    const next = starts.slice(index + 1).find((each) => each > column)
+    // One cell of space before the next marker, unless it is right there.
+    const room = (next ?? columns + 1) - column - 1
+    const mark = index === playing ? '▶' : '▼'
+    const full = `${mark}${index + 1}`
+    const label = full.length <= Math.max(1, room) ? full : mark
+    const style: CellStyle =
+      index === playing
+        ? { bold: true, color: PLAYING_COLOR }
+        : {
+            color: SLICE_COLORS[index % SLICE_COLORS.length],
+            ...(index === current && { bold: true, underline: true }),
+          }
+    writeCells(cells, column, label, style)
+    free = column + label.length
+  }
 
-      cell.text = character
-      cell.style =
-        index === current
-          ? { bold: true, color: SLICE_COLORS[index % SLICE_COLORS.length] }
-          : { color: SLICE_COLORS[index % SLICE_COLORS.length] }
-    }
+  const row: Segment[] = []
+  for (const cell of cells) {
+    pushCell(row, cell.text, cell.style)
+  }
+
+  return row
+}
+
+/**
+The row under the wave: the times at both ends, and the cursor's time
+under it, which hides an end time it would run into.
+*/
+export const rulerRow = (
+  view: Range,
+  columns: number,
+  cursor: number,
+  format: (frame: number) => string
+): Segment[] => {
+  const cells: Segment[] = Array.from({ length: columns }, () => ({
+    text: ' ',
+    style: {},
+  }))
+  const put = (column: number, text: string, style: CellStyle) => {
+    writeCells(cells, column, text, style)
+  }
+
+  const startText = format(view.start)
+  const endText = format(view.end)
+  const at = columnOf(cursor, view, columns)
+  let cursorFrom = -1
+  let cursorText = ''
+  if (at !== -1) {
+    // The caret points up at the cursor, with the time after it, or before
+    // it near the right edge.
+    const time = format(cursor)
+    cursorText = at + time.length + 1 < columns ? `▲${time}` : `${time}▲`
+    cursorFrom = cursorText.startsWith('▲') ? at : at - cursorText.length + 1
+  }
+
+  const clear = (from: number, length: number) =>
+    cursorFrom === -1 ||
+    from + length + 1 <= cursorFrom ||
+    from >= cursorFrom + cursorText.length + 1
+  if (clear(0, startText.length)) {
+    put(0, startText, { dim: true })
+  }
+
+  if (clear(columns - endText.length, endText.length)) {
+    put(columns - endText.length, endText, { dim: true })
+  }
+
+  if (cursorFrom !== -1) {
+    put(Math.max(0, cursorFrom), cursorText, { bold: true })
   }
 
   const row: Segment[] = []
@@ -215,6 +361,7 @@ export function Line({ segments }: { readonly segments: readonly Segment[] }) {
           dimColor={segment.style.dim}
           inverse={segment.style.inverse}
           bold={segment.style.bold}
+          underline={segment.style.underline}
         >
           {segment.text}
         </Text>

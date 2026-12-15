@@ -42,6 +42,11 @@ export type RecordingState = {
   readonly seconds: number
   readonly peak: number
   readonly maxPeak: number
+  /**
+  The loudest level in each `LEVEL_STEP` seconds so far, oldest first, for
+  drawing what has come in.
+  */
+  readonly levels: readonly number[]
 }
 
 /**
@@ -179,6 +184,62 @@ A peak this high counts as clipped.
 */
 export const CLIP_LEVEL = 0.99
 
+const isWordCharacter = (character: string) =>
+  /^[\p{Letter}\p{Number}_]$/v.test(character)
+
+/**
+`name` without its last word and anything after it, as Ctrl+W does in a
+shell.
+*/
+export const withoutLastWord = (name: string): string => {
+  const characters = [...name]
+  let end = characters.length
+  while (end > 0 && !isWordCharacter(characters[end - 1]!)) {
+    end--
+  }
+
+  while (end > 0 && isWordCharacter(characters[end - 1]!)) {
+    end--
+  }
+
+  return characters.slice(0, end).join('')
+}
+
+/**
+How many seconds each of a recording's `levels` covers.
+*/
+export const LEVEL_STEP = 0.05
+
+/**
+The most levels a recording keeps: far more than any screen is wide.
+*/
+const MAX_LEVELS = 1000
+
+/**
+`levels` with `peak` in each step from `from` to `to` seconds. A block of
+sound can span several steps, and the steps it reaches into get its peak.
+*/
+export const addLevel = (
+  levels: readonly number[],
+  peak: number,
+  from: number,
+  to: number
+): number[] => {
+  const next = [...levels]
+  const first = Math.max(0, Math.floor(from / LEVEL_STEP))
+  // A hair under, so a block ending on a step's edge stays out of it.
+  const last = Math.max(first, Math.ceil(to / LEVEL_STEP - 1e-9) - 1)
+  for (let step = first; step <= last; step++) {
+    next[step] = Math.max(next[step] ?? 0, peak)
+  }
+
+  for (let step = 0; step < next.length; step++) {
+    next[step] ??= 0
+  }
+
+  return next.length > MAX_LEVELS ? next.slice(-MAX_LEVELS) : next
+}
+
 /**
 The shortest slice a trim leaves at either end, in frames, as for a marker
 added by hand.
@@ -277,6 +338,11 @@ export class Sampler {
   private history: Snapshot[] = []
   private recording: Recording | undefined
   private live = { peak: 0, seconds: 0 }
+  private levels: { values: number[]; seconds: number } = {
+    values: [],
+    seconds: 0,
+  }
+
   private evenStep = -1
   private columns = 72
   private playable: { take: Take; data: Float32Array } | undefined
@@ -321,7 +387,8 @@ export class Sampler {
     const changedLevel =
       recording?.status === 'recording' &&
       (recording.peak !== this.live.peak ||
-        recording.seconds !== this.live.seconds)
+        recording.seconds !== this.live.seconds ||
+        recording.levels !== this.levels.values)
     if (!changedPlaying && !changedLevel) {
       return
     }
@@ -335,6 +402,7 @@ export class Sampler {
               peak: this.live.peak,
               seconds: this.live.seconds,
               maxPeak: this.recording.maxPeak,
+              levels: this.levels.values,
             }
           : recording,
     })
@@ -500,7 +568,10 @@ export class Sampler {
   /**
   Keys typed while a save asks for a name.
   */
-  typeName(text: string, key: 'return' | 'escape' | 'backspace' | undefined) {
+  typeName(
+    text: string,
+    key: 'return' | 'escape' | 'backspace' | 'word' | 'clear' | undefined
+  ) {
     const current = this.state.saveName
     if (current === undefined) {
       return
@@ -521,6 +592,17 @@ export class Sampler {
 
       case 'backspace': {
         this.set({ saveName: current.slice(0, -1) })
+        break
+      }
+
+      case 'word': {
+        // Back to the start of the word, as Ctrl+W does in a shell.
+        this.set({ saveName: withoutLastWord(current) })
+        break
+      }
+
+      case 'clear': {
+        this.set({ saveName: '' })
         break
       }
 
@@ -853,10 +935,17 @@ export class Sampler {
 
     this.options.player.stop()
     this.live = { peak: 0, seconds: 0 }
+    this.levels = { values: [], seconds: 0 }
     this.set({
       screen: 'record',
       playing: undefined,
-      recording: { status: 'starting', seconds: 0, peak: 0, maxPeak: 0 },
+      recording: {
+        status: 'starting',
+        seconds: 0,
+        peak: 0,
+        maxPeak: 0,
+        levels: [],
+      },
     })
     let started: StartedRecording
     try {
@@ -864,6 +953,15 @@ export class Sampler {
         onLevel: (peak, seconds) => {
           // The meter falls back slowly, so short hits stay readable.
           this.live = { peak: Math.max(peak, this.live.peak * 0.85), seconds }
+          this.levels = {
+            values: addLevel(
+              this.levels.values,
+              peak,
+              this.levels.seconds,
+              seconds
+            ),
+            seconds,
+          }
         },
         onEnd: (end) => {
           if (end.kind !== 'stopped') {
@@ -902,6 +1000,7 @@ export class Sampler {
         seconds: 0,
         peak: 0,
         maxPeak: 0,
+        levels: this.levels.values,
       },
     })
     // It may have filled up or quit before it was ours to stop.
@@ -1177,14 +1276,14 @@ export class Sampler {
     if (markers.length === 0) {
       this.change(
         { markers },
-        `No hits found at ${percent}% sensitivity: one slice (. finds quieter hits)`
+        `No hits found at ${percent}% sensitivity, so it's one slice. Period finds quieter hits`
       )
       return
     }
 
     this.change(
       { markers },
-      `Found ${markers.length + 1} hits at ${percent}% sensitivity (, fewer  . more)`
+      `Found ${markers.length + 1} hits at ${percent}%. Comma finds fewer, period more`
     )
   }
 
