@@ -52,7 +52,7 @@ When you stop, tSampler trims the silence from both ends and opens the take on t
 
 ### Chopping
 
-![A drum loop cut into fifteen slices at each hit](media/tsampler-chop.png)
+![A drum loop cut into thirteen slices at each hit](media/tsampler-chop.png)
 
 The wave fills the screen, with each slice in its own color and its number above where it starts. Parts outside the trim are dimmed.
 
