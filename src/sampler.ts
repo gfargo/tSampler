@@ -1560,10 +1560,23 @@ export class Sampler {
       kind === 'instrument'
         ? this.slices().map((_, index) => this.noteOf(index)?.note)
         : undefined
+    // Samples in the saved part that end up past full scale are cut off.
+    let clipped = 0
     const data =
       gain === 1
         ? take.data
-        : take.data.map((value) => clamp(value * gain, -1, 1))
+        : take.data.map((value, index) => {
+            const louder = value * gain
+            if (
+              Math.abs(louder) > 1 &&
+              index >= trim.start &&
+              index < trim.end
+            ) {
+              clipped++
+            }
+
+            return clamp(louder, -1, 1)
+          })
     try {
       const saved = saveSliceSet(
         wanted,
@@ -1594,7 +1607,10 @@ export class Sampler {
         folder: saved.folder,
         dirty: false,
         sets: this.readSets(),
-        message: this.savedMessage(saved.manifest.slices, saved.folder),
+        message:
+          clipped === 0
+            ? this.savedMessage(saved.manifest.slices, saved.folder)
+            : `${this.savedMessage(saved.manifest.slices, saved.folder)}; ${clipped} ${clipped === 1 ? 'sample' : 'samples'} clipped`,
       })
     } catch (error) {
       this.set({
