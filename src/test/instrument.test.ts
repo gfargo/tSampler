@@ -31,13 +31,13 @@ test('a take starts as hits, and K switches it to an instrument and back', (t) =
   t.true(sampler.getState().dirty)
   t.is(
     sampler.getState().message,
-    'An instrument: each slice is saved with its note (K: hits)'
+    'Instrument: each slice keeps its note (K: hits)'
   )
   sampler.act('kind')
   t.is(sampler.getState().kind, 'hits')
   t.is(
     sampler.getState().message,
-    'Hits: each slice is a one-shot for a pad (K: instrument)'
+    'Hits: each slice is a one-shot (K: instrument)'
   )
   sampler.act('takeBack')
   t.is(sampler.getState().kind, 'instrument')
@@ -63,7 +63,7 @@ test('an instrument set is saved with its kind and each slice’s note', (t) => 
   save(sampler)
   t.regex(
     sampler.getState().message!,
-    /^Saved 3 slices as an instrument to .+chord$/v
+    /^Saved 3 slices as an instrument to chord, in /v
   )
   const manifest = readSliceManifest(path.join(directory, 'chord'))
   t.is(manifest.kind, 'instrument')
@@ -171,7 +171,7 @@ test('a slice with no clear note says so, and ↑ gives it middle C', (t) => {
   save(sampler)
   t.regex(
     sampler.getState().message!,
-    /^Saved 2 slices as an instrument to .+ \(2 with no clear note: ↑ ↓ give them one\)$/v
+    /^Saved 2 slices as an instrument \(2 with no clear note: ↑ ↓ give them one\) to noise, in /v
   )
   sampler.act('noteUp')
   t.deepEqual(sampler.noteOf(0), {
@@ -182,7 +182,7 @@ test('a slice with no clear note says so, and ↑ gives it middle C', (t) => {
   save(sampler)
   t.regex(
     sampler.getState().message!,
-    /\(1 with no clear note: ↑ ↓ give it one\)$/v
+    /\(1 with no clear note: ↑ ↓ give it one\) to noise, in /v
   )
   t.deepEqual(
     readSliceManifest(path.join(directory, 'noise')).slices.map(

@@ -357,7 +357,7 @@ test('L lists the saved sets and Enter opens one to cut again', (t) => {
   t.is(sampler.getState().screen, 'chop')
   t.is(
     sampler.getState().message,
-    'These slices aren’t saved. L again opens another set; S saves them.'
+    'Not saved. L again loads another set, S saves'
   )
 
   const other = makeSampler({ directory }).sampler
@@ -582,7 +582,7 @@ test('a silent take has nothing to save and leaves without asking', async (t) =>
   t.false(sampler.getState().dirty)
   sampler.act('save')
   t.is(sampler.getState().saveName, undefined)
-  t.regex(sampler.getState().message!, /^Nothing to save: the take is silent/v)
+  t.regex(sampler.getState().message!, /^Nothing to save: it’s silent/v)
   sampler.act('quit')
   t.is(quits(), 1)
 })
