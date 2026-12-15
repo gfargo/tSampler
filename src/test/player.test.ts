@@ -26,6 +26,20 @@ test('the playhead is in the take’s frames', (t) => {
   t.deepEqual(player.playing, { label: '3', frame: 520 })
 })
 
+test('the playhead lags behind by the output’s latency', (t) => {
+  const player = new SlicePlayer(RATE, () => 0.004)
+  player.play(new Float32Array(100).fill(0.1), {
+    origin: 500,
+    scale: 2,
+    label: '3',
+  })
+  // Not heard yet: the playhead stays at the start.
+  player.render(2)
+  t.deepEqual(player.playing, { label: '3', frame: 500 })
+  player.render(8)
+  t.deepEqual(player.playing, { label: '3', frame: 512 })
+})
+
 test('stop fades out instead of cutting off', (t) => {
   const player = new SlicePlayer(RATE)
   player.play(new Float32Array(100).fill(0.5))
