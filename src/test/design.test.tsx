@@ -165,11 +165,14 @@ test('the levels so far are drawn newest at the right', (t) => {
 })
 
 test('a block of sound fills each level step it spans', (t) => {
-  let levels = addLevel([], 0.5, 0, LEVEL_STEP * 3)
+  let levels = addLevel([], 0.5, { from: 0, to: LEVEL_STEP * 3 })
   t.deepEqual(levels, [0.5, 0.5, 0.5])
-  levels = addLevel(levels, 0.8, LEVEL_STEP * 3, LEVEL_STEP * 3.5)
+  levels = addLevel(levels, 0.8, {
+    from: LEVEL_STEP * 3,
+    to: LEVEL_STEP * 3.5,
+  })
   t.deepEqual(levels, [0.5, 0.5, 0.5, 0.8])
-  t.deepEqual(addLevel([], 0.2, 0, LEVEL_STEP * 0.1), [0.2])
+  t.deepEqual(addLevel([], 0.2, { from: 0, to: LEVEL_STEP * 0.1 }), [0.2])
 })
 
 test('the cuts show as faint lines where the wave is quiet', (t) => {
