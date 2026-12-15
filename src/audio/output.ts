@@ -110,7 +110,12 @@ export const openOutput = async ({
     players = known.filter((player) => player.name === prefer)
   }
 
-  const player = new SlicePlayer(SAMPLE_RATE)
+  // The stream, once it is open, for the playhead to lag behind by.
+  const opening: { stream?: AudioStream } = {}
+  const player = new SlicePlayer(
+    SAMPLE_RATE,
+    () => opening.stream?.latency ?? 0
+  )
   const opened = await open({
     appName: APP_NAME,
     renderer: player,
@@ -125,6 +130,7 @@ export const openOutput = async ({
     },
   })
   const { stream } = opened
+  opening.stream = stream
   if (!stream) {
     const reasons =
       opened.problems.length > 0 ? ` (${opened.problems.join('; ')})` : ''
