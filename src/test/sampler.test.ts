@@ -317,6 +317,25 @@ test('S asks for a name and saves the slices where every app finds them', (t) =>
   ])
 })
 
+test('saving louder says how many samples clipped', (t) => {
+  const quiet = hits([0.25], 2, 0.1)
+  const loud = hits([1.5], 2, 0.9)
+  const { sampler } = makeSampler()
+  sampler.setTake({
+    data: quiet.map((value, index) => value + loud[index]!),
+    sampleRate: RATE,
+  })
+  sampler.act('detect')
+  sampler.act('nextMarker')
+  sampler.act('trimOut')
+  // Louder to fit the quiet part, then the loud part is kept too.
+  sampler.act('normalize')
+  sampler.act('wholeTake')
+  sampler.act('save')
+  sampler.typeName('', 'return')
+  t.regex(sampler.getState().message!, /^Saved .*; \d+ samples clipped$/v)
+})
+
 test('Esc leaves the name prompt without saving', (t) => {
   const { sampler, directory } = makeSampler()
   sampler.setTake(take())
