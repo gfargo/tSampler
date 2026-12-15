@@ -20,6 +20,13 @@ export const SLICE_COLORS = ['cyan', 'magenta', 'yellow', 'blue'] as const
 export const PLAYING_COLOR = 'green'
 
 /**
+The playhead: a heavy line down the wave in the text's own color, bold,
+so it stands apart from every slice color and from the faint cut lines,
+and reads without color too.
+*/
+export const PLAYHEAD = '┃'
+
+/**
 The wave is drawn at its level to this power, so quiet parts still show.
 */
 export const DRAW_CURVE = 0.6
@@ -90,9 +97,10 @@ const sliceAt = (slices: readonly Range[], frame: number) =>
 /**
 The wave drawn as rows of styled text, mirrored about the middle, with
 each slice in its own color, the cut-off ends dim, the cursor in reverse
-video and the playing slice in green. Where a slice starts, the empty rows
-show a faint line, so the cuts show without color too. Half-block
-characters give each row two steps of height.
+video, the playing slice in green and the playhead as a heavy line down
+the wave. Where a slice starts, the empty rows show a faint line, so the
+cuts show without color too. Half-block characters give each row two steps
+of height.
 */
 export const waveformRows = ({
   data,
@@ -131,14 +139,16 @@ export const waveformRows = ({
     const slice = lastSlice === -1 ? sliceAt(slices, first) : lastSlice
     let style: CellStyle = inside
       ? {
+          // The whole take playing keeps the slices' colors, so the
+          // playhead is what moves.
           color:
-            playing && (playing.slice === slice || playing.slice === -1)
+            playing?.slice === slice
               ? PLAYING_COLOR
               : SLICE_COLORS[slice % SLICE_COLORS.length],
         }
       : { dim: true }
     if (column === playColumn) {
-      style = { ...style, color: PLAYING_COLOR, bold: true }
+      style = { bold: true }
     }
 
     if (column === cursorColumn) {
@@ -152,6 +162,11 @@ export const waveformRows = ({
   for (let row = 0; row < half * 2; row++) {
     const line: Segment[] = []
     for (let column = 0; column < columns; column++) {
+      if (column === playColumn) {
+        pushCell(line, PLAYHEAD, styles[column]!)
+        continue
+      }
+
       const character = barCharacter(heights[column]!, row, half)
 
       if (character === ' ' && cuts.has(column)) {
