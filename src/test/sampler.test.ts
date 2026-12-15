@@ -382,6 +382,29 @@ test('L with nothing saved says where sets go', (t) => {
   t.is(sampler.getState().message, `No saved slices yet in ${directory}`)
 })
 
+test('Enter while the recorder is starting stops it once it starts', async (t) => {
+  const recorder = new FakeRecorder(hits([0.5]))
+  const { start } = recorder
+  const { sampler } = makeSampler({
+    recorder,
+    async startRecording(callbacks) {
+      await delay(30)
+      return start(callbacks)
+    },
+  })
+  sampler.act('record')
+  await delay()
+  sampler.act('record')
+  t.is(sampler.getState().recording?.status, 'starting')
+  t.regex(sampler.getState().message!, /^Starting the recorder/v)
+  await delay(60)
+  const state = sampler.getState()
+  t.is(recorder.stopped, 1)
+  t.is(state.recording, undefined)
+  t.is(state.screen, 'chop')
+  t.truthy(state.take)
+})
+
 test('Enter records, and Enter again stops and opens the take to cut', async (t) => {
   const { sampler, recorder } = makeSampler()
   sampler.act('record')
