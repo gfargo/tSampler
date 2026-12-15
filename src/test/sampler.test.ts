@@ -382,6 +382,22 @@ test('L with nothing saved says where sets go', (t) => {
   t.is(sampler.getState().message, `No saved slices yet in ${directory}`)
 })
 
+test('a long recording keeps drawing its newest levels', async (t) => {
+  const { sampler, recorder } = makeSampler()
+  sampler.act('record')
+  await delay()
+  // 70 seconds of steady sound in blocks of 1024 frames at 44.1 kHz.
+  const block = 1024 / 44_100
+  for (let seconds = block; seconds < 70; seconds += block) {
+    recorder.callbacks!.onLevel(0.5, seconds)
+  }
+
+  sampler.tick()
+  const levels = sampler.getState().recording!.levels.slice(-80)
+  t.is(levels.length, 80)
+  t.true(levels.every((level) => level > 0))
+})
+
 test('Enter records, and Enter again stops and opens the take to cut', async (t) => {
   const { sampler, recorder } = makeSampler()
   sampler.act('record')
