@@ -97,6 +97,28 @@ test('Backspace remembers only the last changes', (t) => {
   t.is(sampler.getState().message, 'Nothing to take back')
 })
 
+test('Ctrl+Y brings back as many changes as Backspace took back', (t) => {
+  const { sampler } = makeSampler()
+  sampler.setTake(take())
+  for (let press = 0; press <= MAX_HISTORY; press++) {
+    sampler.act('even')
+  }
+
+  const { markers } = sampler.getState()
+  for (let press = 0; press <= MAX_HISTORY; press++) {
+    sampler.act('takeBack')
+  }
+
+  t.is(sampler.getState().message, 'Nothing to take back')
+  for (let press = 0; press < MAX_HISTORY; press++) {
+    sampler.act('bringBack')
+  }
+
+  t.deepEqual(sampler.getState().markers, markers)
+  sampler.act('bringBack')
+  t.is(sampler.getState().message, 'Nothing to bring back')
+})
+
 test('a recorder that throws says why', async (t) => {
   const { sampler } = makeSampler({
     async startRecording() {

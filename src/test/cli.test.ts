@@ -31,6 +31,10 @@ test('--help lists the keys without a terminal', (t) => {
     /Keys: hits or instrument\n {4}K +Save as hits or as an instrument/v
   )
   t.regex(result.stdout, /--record-command/v)
+  t.regex(
+    result.stdout,
+    /Backspace +Take back the last change\n {4}Ctrl\+Y +Bring back the last change taken back/v
+  )
 })
 
 test('list prints the saved sets, in a script too', (t) => {

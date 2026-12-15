@@ -189,6 +189,33 @@ test('an instrument shows the note of the slice under the cursor', async (t) => 
   unmount()
 })
 
+for (const [encoding, ctrlY] of [
+  ['legacy', '\u{19}'],
+  ['kitty', '\u{1B}[121;5u'],
+] as const) {
+  test(`Ctrl+Y brings back what Backspace took back (${encoding})`, async (t) => {
+    const { sampler, player, lastFrame, stdin, unmount } = renderApp()
+    sampler.setTake({ data: hits([0.5, 1, 1.5]), sampleRate: RATE })
+    await delay(20)
+    stdin.write('t')
+    await delay(20)
+    t.is(sampler.slices().length, 3)
+    stdin.write('\u{7F}')
+    await delay(20)
+    t.regex(strip(lastFrame()), /Took back the last change/v)
+    t.is(sampler.slices().length, 1)
+    stdin.write(ctrlY)
+    await delay(20)
+    t.regex(strip(lastFrame()), /Brought back the last change/v)
+    t.is(sampler.slices().length, 3)
+    t.is(player.played.length, 0)
+    stdin.write(ctrlY)
+    await delay(20)
+    t.regex(strip(lastFrame()), /Nothing to bring back/v)
+    unmount()
+  })
+}
+
 test('a slice with no clear note says so', async (t) => {
   const { sampler, lastFrame, stdin, unmount } = renderApp()
   sampler.setTake({ data: hits([0.5, 1]), sampleRate: RATE })
