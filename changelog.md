@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.2](https://github.com/gfargo/tSampler/compare/v0.1.1...v0.1.2) (2026-12-15)
+
+
+### 🐞 Bug Fixes
+
+* **deps:** update tSoundKit to 0.13.0 ([d6c5929](https://github.com/gfargo/tSampler/commit/d6c592990d3255b1334bf2ae30632fac341af666))
+
 ## [0.1.1](https://github.com/gfargo/tSampler/compare/v0.1.0...v0.1.1) (2026-12-15)
 
 
