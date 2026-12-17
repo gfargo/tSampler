@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.3.0](https://github.com/gfargo/tSampler/compare/v0.2.1...v0.3.0) (2026-12-17)
+
+
+### 🌟 New Features
+
+* mark a loop on instrument slices ([0711022](https://github.com/gfargo/tSampler/commit/0711022142cf7b4c4c4d089deebe08c9e4cf64c1)), refs [#23](https://github.com/gfargo/tSampler/issues/23)
+* Shift+N evens out the slices' levels when saving ([be8f19a](https://github.com/gfargo/tSampler/commit/be8f19a8876fcd2b79aa82ebb502fe3b5e10fc1d)), refs [#24](https://github.com/gfargo/tSampler/issues/24)
+
 ## [0.2.1](https://github.com/gfargo/tSampler/compare/v0.2.0...v0.2.1) (2026-12-15)
 
 
