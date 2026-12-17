@@ -5,7 +5,6 @@
 
 ### 🐞 Bug Fixes
 
-* word settings and flag errors the same way as the other apps ([ce96e80](https://github.com/gfargo/tSampler/commit/ce96e80f74a0e915a23eb089fe628f26033aa12d))
 * word settings and flag errors the same way as the other apps ([872ac15](https://github.com/gfargo/tSampler/commit/872ac15af8dd5b233ef5b869d23e0b48aa395736))
 
 ## [0.3.0](https://github.com/gfargo/tSampler/compare/v0.2.1...v0.3.0) (2026-12-17)
