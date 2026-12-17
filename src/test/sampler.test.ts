@@ -11,6 +11,8 @@ import {
   MAX_LEVEL_GAIN,
   MIN_SLICE_FRAMES,
   NORMALIZE_PEAK,
+  SILENT_WARNING_SECONDS,
+  silentRecordingWarnings,
   silentTakeAdvice,
   takeName,
   type Action,
@@ -759,6 +761,67 @@ test('silentTakeAdvice tells a blocked Mac mic from a quiet one', (t) => {
     silentTakeAdvice(new Float32Array(10), 'linux'),
     /check the mic or try --input/v
   )
+})
+
+test('a recording of exact silence warns after two seconds, not before', async (t) => {
+  const { sampler, recorder } = makeSampler({ platform: 'darwin' })
+  sampler.act('record')
+  await delay()
+  recorder.callbacks!.onLevel(0, SILENT_WARNING_SECONDS - 0.1)
+  sampler.tick()
+  t.is(sampler.getState().recording!.silentWarning, undefined)
+  recorder.callbacks!.onLevel(0, SILENT_WARNING_SECONDS)
+  sampler.tick()
+  t.deepEqual(
+    sampler.getState().recording!.silentWarning,
+    silentRecordingWarnings('darwin')
+  )
+  // The first sound ends the warning.
+  recorder.callbacks!.onLevel(0.2, SILENT_WARNING_SECONDS + 0.1)
+  sampler.tick()
+  t.is(sampler.getState().recording!.silentWarning, undefined)
+})
+
+test('silence after the first sound is no warning', async (t) => {
+  const { sampler, recorder } = makeSampler()
+  sampler.act('record')
+  await delay()
+  recorder.callbacks!.onLevel(0.3, 0.1)
+  recorder.callbacks!.onLevel(0, 5)
+  sampler.tick()
+  t.is(sampler.getState().recording!.silentWarning, undefined)
+})
+
+test('each recording starts unheard, so a silent one warns again', async (t) => {
+  const { sampler, recorder } = makeSampler({ platform: 'linux' })
+  sampler.act('record')
+  await delay()
+  recorder.callbacks!.onLevel(0.3, 1)
+  sampler.act('record')
+  await delay()
+  sampler.act('record')
+  sampler.act('record')
+  await delay()
+  recorder.callbacks!.onLevel(0, 3)
+  sampler.tick()
+  t.deepEqual(
+    sampler.getState().recording!.silentWarning,
+    silentRecordingWarnings('linux')
+  )
+})
+
+test('silentRecordingWarnings points a Mac to the Microphone setting', (t) => {
+  const mac = silentRecordingWarnings('darwin')
+  t.regex(mac[0]!, /Privacy & Security > Microphone, then restart it$/v)
+  t.is(mac.at(-1), '! Nothing is coming in')
+  t.regex(silentRecordingWarnings('linux')[0]!, /check the mic or try --input/v)
+  for (const words of [mac, silentRecordingWarnings('linux')]) {
+    const lengths = words.map((each) => each.length)
+    t.deepEqual(
+      lengths,
+      lengths.toSorted((a, b) => b - a)
+    )
+  }
 })
 
 test('a recording that fills up stops by itself and keeps the take', async (t) => {

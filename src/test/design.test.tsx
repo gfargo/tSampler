@@ -5,6 +5,7 @@ import React from 'react'
 import { addLevel, LEVEL_STEP } from '../sampler.js'
 import App, {
   fitParts,
+  fitting,
   footerKind,
   footerText,
   meterPosition,
@@ -294,6 +295,30 @@ test('while recording, the levels so far are drawn and Enter stops', async (t) =
   t.regex(frame, /Enter stop {2}\? help/v)
   t.is(sampler.getState().recording!.levels.length, 20)
   unmount()
+})
+
+test('a recording of exact silence says nothing is coming in, in what fits', async (t) => {
+  const { lastFrame, stdin, recorder, sampler, unmount } = renderApp(
+    { columns: 60, rows: 24 },
+    { platform: 'darwin' }
+  )
+  stdin.write('\r')
+  await delay(20)
+  recorder.callbacks!.onLevel(0, 2.5)
+  sampler.tick()
+  await delay(20)
+  const frame = strip(lastFrame())
+  t.regex(frame, /! Nothing is coming in: allow your terminal to use the mic/v)
+  t.notRegex(frame, /Loudest so far/v)
+  unmount()
+})
+
+test('fitting picks the longest choice that fits, else the shortest', (t) => {
+  const choices = ['a long one', 'short', 'tiny'] as const
+  t.is(fitting(choices, 20), 'a long one')
+  t.is(fitting(choices, 6), 'short')
+  t.is(fitting(choices, 2), 'tiny')
+  t.is(fitting(undefined, 20), undefined)
 })
 
 test('the playing slice shows ▶ over the wave', async (t) => {

@@ -51,6 +51,12 @@ export type RecordingState = {
   drawing what has come in.
   */
   readonly levels: readonly number[]
+  /**
+  What to say, longest first, once nothing but exact silence has come in
+  for `SILENT_WARNING_SECONDS`, as when a Mac hasn't let the terminal use
+  the mic. Undefined until then, and from the first sound on.
+  */
+  readonly silentWarning?: readonly string[]
 }
 
 /**
@@ -249,6 +255,32 @@ export const silentTakeAdvice = (
   platform === 'darwin' && data.every((sample) => sample === 0)
     ? 'nothing came in, so allow your terminal in System Settings > Privacy & Security > Microphone and restart it'
     : 'it is silent, so check the mic or try --input'
+
+/**
+How long a recording reads exactly zero from the start before tSampler says
+nothing is coming in.
+*/
+export const SILENT_WARNING_SECONDS = 2
+
+/**
+What to say while a recording has read exactly zero from the start, longest
+first. A real mic always picks up a little noise, so exact zero means
+nothing is coming in at all; on a Mac that is the Microphone setting.
+*/
+export const silentRecordingWarnings = (
+  platform: NodeJS.Platform = process.platform
+): readonly string[] =>
+  platform === 'darwin'
+    ? [
+        '! Nothing is coming in: allow your terminal in System Settings > Privacy & Security > Microphone, then restart it',
+        '! Nothing is coming in: allow your terminal in Privacy & Security > Microphone',
+        '! Nothing is coming in: allow your terminal to use the mic',
+        '! Nothing is coming in',
+      ]
+    : [
+        '! Nothing is coming in: check the mic or try --input',
+        '! Nothing is coming in',
+      ]
 
 /**
 How many seconds each of a recording's `levels` covers.
@@ -450,6 +482,10 @@ export class Sampler {
   as it has.
   */
   private stopWhenStarted = false
+  /**
+  Whether the recording has had anything but exact silence yet.
+  */
+  private heard = false
 
   constructor(private readonly options: SamplerOptions) {
     this.state = { ...this.state, sets: this.readSets() }
@@ -490,6 +526,7 @@ export class Sampler {
       return
     }
 
+    const silent = !this.heard && this.live.seconds >= SILENT_WARNING_SECONDS
     this.set({
       playing,
       recording:
@@ -500,6 +537,9 @@ export class Sampler {
               seconds: this.live.seconds,
               maxPeak: this.recording.maxPeak,
               levels: this.levels.values,
+              silentWarning: silent
+                ? silentRecordingWarnings(this.options.platform)
+                : undefined,
             }
           : recording,
     })
@@ -1108,6 +1148,7 @@ export class Sampler {
     this.live = { peak: 0, seconds: 0 }
     this.levels = { values: [], seconds: 0, dropped: 0 }
     this.stopWhenStarted = false
+    this.heard = false
     this.set({
       screen: 'record',
       playing: undefined,
@@ -1123,6 +1164,10 @@ export class Sampler {
     try {
       started = await this.options.startRecording({
         onLevel: (peak, seconds) => {
+          if (peak > 0) {
+            this.heard = true
+          }
+
           // The meter falls back slowly, so short hits stay readable.
           this.live = { peak: Math.max(peak, this.live.peak * 0.85), seconds }
           const values = addLevel(

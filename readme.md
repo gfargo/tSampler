@@ -45,7 +45,7 @@ tsampler list           # list the saved sets
 
 ### Recording
 
-Press `Enter` to start recording and `Enter` again to stop. The meter shows the level as you go and holds the loudest point, and tells you if the take clipped. A take is at most ten minutes, or what you set with `--max`.
+Press `Enter` to start recording and `Enter` again to stop. The meter shows the level as you go and holds the loudest point, and tells you if the take clipped. If nothing at all has come in after two seconds, it says so while you record, so you can stop and check the mic. A take is at most ten minutes, or what you set with `--max`.
 
 ![The Record screen while a take comes in](media/tsampler-recording.png)
 
@@ -153,7 +153,7 @@ tSampler records through a program on your `PATH` and tries them in this order:
 - macOS: `rec` from SoX, then FFmpeg's AVFoundation input
 - Windows: SoX
 
-Each records the system's default input. To pick another mic, use `--record-command`. On macOS the first recording asks for permission to use the microphone, for the terminal you run tSampler in. Some terminals never ask, and a take then comes in as pure silence: turn the terminal on in System Settings > Privacy & Security > Microphone, then quit and reopen it. tSampler says so when a take on a Mac is silent all through.
+Each records the system's default input. To pick another mic, use `--record-command`. On macOS the first recording asks for permission to use the microphone, for the terminal you run tSampler in. Some terminals never ask, and a take then comes in as pure silence: turn the terminal on in System Settings > Privacy & Security > Microphone, then quit and reopen it. tSampler says so two seconds into a recording that is silent all through, and again when you stop.
 
 If none is installed, tSampler says so when it starts, and still opens WAV files and saved sets.
 
