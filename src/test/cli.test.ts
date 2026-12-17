@@ -62,10 +62,22 @@ test('list prints the saved sets, in a script too', (t) => {
 test('a bad --rate or --max is refused', (t) => {
   let result = run(cli, ['--rate', '12'])
   t.is(result.status, 1)
-  t.regex(result.stderr, /--rate needs a sample rate/v)
+  t.regex(result.stderr, /--rate must be a whole number from 8000 to 192000/v)
   result = run(cli, ['--max', '0'])
   t.is(result.status, 1)
-  t.regex(result.stderr, /--max needs a number of seconds/v)
+  t.regex(result.stderr, /--max must be a number of seconds up to 600/v)
+})
+
+test('a bad --latency or an empty --record-command is refused', (t) => {
+  let result = run(cli, ['--latency', '3'])
+  t.is(result.status, 1)
+  t.is(
+    result.stderr.trim(),
+    '--latency must be a number of seconds from 0 to 2'
+  )
+  result = run(cli, ['--record-command', ' '])
+  t.is(result.status, 1)
+  t.is(result.stderr.trim(), '--record-command is empty')
 })
 
 test('a file that isn’t a WAV is refused before the screen opens', (t) => {

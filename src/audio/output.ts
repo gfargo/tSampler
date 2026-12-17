@@ -89,10 +89,7 @@ export const openOutput = async ({
   if (streamCommand !== undefined) {
     const custom = parseStreamPlayer(streamCommand)
     if (!custom) {
-      return {
-        output: silentOutput(),
-        problem: '--stream needs a command, e.g. "pacat --raw --rate={rate}"',
-      }
+      return { output: silentOutput(), problem: '--stream is empty' }
     }
 
     players = [custom]
