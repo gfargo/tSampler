@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.3.2](https://github.com/gfargo/tSampler/compare/v0.3.1...v0.3.2) (2026-12-17)
+
+
+### 🐞 Bug Fixes
+
+* **deps:** move to tSoundKit 0.19.0 so settings errors say "must be" ([05169fb](https://github.com/gfargo/tSampler/commit/05169fb258ff03afffdb70caad1ea53d0adfebd4))
+* **deps:** move to tSoundKit 0.19.0 so settings errors say "must be" ([b70ce6e](https://github.com/gfargo/tSampler/commit/b70ce6e20697e1d93e008672498bf240f21ffb5d))
+
 ## [0.3.1](https://github.com/gfargo/tSampler/compare/v0.3.0...v0.3.1) (2026-12-17)
 
 
