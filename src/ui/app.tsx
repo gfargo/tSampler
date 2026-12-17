@@ -11,6 +11,7 @@ import { noteName } from '@gfargo/tsoundkit/instrument'
 import {
   sliceIndexAt,
   waveformPeaks,
+  type Range,
   type SliceSetEntry,
 } from '@gfargo/tsoundkit/slices'
 import { CannotSuspendError, suspendToShell } from '@gfargo/tsoundkit/terminal'
@@ -353,6 +354,11 @@ function ChopScreen({
           state.playing.label === 'take' ? -1 : Number(state.playing.label) - 1,
       }
     : undefined
+  // Loops are for instruments: a hits set keeps them but doesn't show them.
+  const loops =
+    state.kind === 'instrument'
+      ? slices.map((_, index) => sampler.loopOf(index))
+      : []
   const rows = Math.max(2, height - 3)
   // The peaks read every frame in view, so they are worked out again only
   // when the view moves, not each time the playhead or cursor does.
@@ -374,6 +380,7 @@ function ChopScreen({
       ? slices.map((_, index) => sampler.sliceGain(index))
       : undefined,
     playing,
+    loops,
     peaks,
   })
   const rate = take.sampleRate
@@ -384,6 +391,7 @@ function ChopScreen({
         segments={sliceNumberRow(slices, state.view, width, {
           current,
           playing: playing?.slice,
+          loops,
         })}
       />
       {lines.map((segments, index) => (
@@ -434,7 +442,10 @@ function ChopScreen({
                 ]
               : []),
             ...(slice && state.kind === 'instrument'
-              ? [noteText(sampler.noteOf(current))]
+              ? [
+                  noteText(sampler.noteOf(current)),
+                  loopText(loops[current], rate),
+                ]
               : []),
             {
               text: `hits ${Math.round(state.sensitivity * 100)}%`,
@@ -620,6 +631,15 @@ const noteText = (note: ReturnType<Sampler['noteOf']>): Part =>
         style: { bold: true },
       }
 
+const loopText = (loop: Range | undefined, rate: number): Part =>
+  loop === undefined
+    ? { text: 'no loop', style: { dim: true }, drop: 2 }
+    : {
+        text: `loop ${formatSeconds(loop.start / rate).replace(' s', '')}–${formatSeconds(loop.end / rate)}`,
+        style: {},
+        drop: 1,
+      }
+
 /**
 A key in the footer: the keys, what they do, and how soon the hint goes
 when the window is narrow (higher goes first; 0 always stays).
@@ -652,6 +672,17 @@ const FOOTERS = {
     ['E', 'even', 4],
     ['I O', 'trim', 5],
     ['K', 'kind', 6],
+    ['S', 'save', 1],
+    ['?', 'help', 0],
+  ],
+  chopInstrument: [
+    ['Space', 'play', 0],
+    ['H', 'hold', 2],
+    ['{ }', 'loop', 3],
+    ['F', 'find loop', 4],
+    ['↑ ↓', 'note', 5],
+    ['M', 'cut', 6],
+    ['K', 'kind', 7],
     ['S', 'save', 1],
     ['?', 'help', 0],
   ],
@@ -694,7 +725,11 @@ export const footerKind = (state: SamplerState): FooterKind => {
     return state.take ? 'recordTake' : 'record'
   }
 
-  return state.screen === 'chop' && state.take ? 'chop' : state.screen
+  if (state.screen === 'chop' && state.take) {
+    return state.kind === 'instrument' ? 'chopInstrument' : 'chop'
+  }
+
+  return state.screen
 }
 
 /**

@@ -53,6 +53,11 @@ export type WaveformInput = {
   */
   playing?: { frame: number; slice: number }
   /**
+  The loop of each slice, in order, where one is marked: its ends show as
+  faint dotted lines where the wave is quiet.
+  */
+  loops?: ReadonlyArray<Range | undefined>
+  /**
   `waveformPeaks(data, view, columns)`, when it is already worked out: it
   reads every frame in the view, so the screen keeps it between frames.
   */
@@ -100,12 +105,18 @@ const sliceAt = (slices: readonly Range[], frame: number) =>
   slices.findIndex((slice) => frame >= slice.start && frame < slice.end)
 
 /**
+The column a loop's last frame falls in: a loop ends before its `end`.
+*/
+const lastColumnOf = (loop: Range, view: Range, columns: number) =>
+  columnOf(Math.max(loop.start, loop.end - 1), view, columns)
+
+/**
 The wave drawn as rows of styled text, mirrored about the middle, with
 each slice in its own color, the cut-off ends dim, the cursor in reverse
 video, the playing slice in green and the playhead as a heavy line down
 the wave. Where a slice starts, the empty rows show a faint line, so the
-cuts show without color too. Half-block characters give each row two steps
-of height.
+cuts show without color too, and a loop's ends show as faint dotted lines.
+Half-block characters give each row two steps of height.
 */
 export const waveformRows = ({
   data,
@@ -118,6 +129,7 @@ export const waveformRows = ({
   gain = 1,
   sliceGains,
   playing,
+  loops = [],
   peaks = waveformPeaks(data, view, columns),
 }: WaveformInput): Segment[][] => {
   const half = Math.max(1, Math.floor(rows / 2))
@@ -127,6 +139,16 @@ export const waveformRows = ({
   const heights: number[] = []
   const cuts = new Set(
     slices.slice(1).map((slice) => columnOf(slice.start, view, columns))
+  )
+  const loopEdges = new Set(
+    loops.flatMap((loop) =>
+      loop
+        ? [
+            columnOf(loop.start, view, columns),
+            lastColumnOf(loop, view, columns),
+          ]
+        : []
+    )
   )
   for (let column = 0; column < columns; column++) {
     // A column covers a run of frames: it is inside the trim when any of
@@ -178,6 +200,11 @@ export const waveformRows = ({
 
       if (character === ' ' && cuts.has(column)) {
         pushCell(line, '│', { ...styles[column]!, dim: true })
+        continue
+      }
+
+      if (character === ' ' && loopEdges.has(column)) {
+        pushCell(line, '┊', { ...styles[column]!, dim: true })
         continue
       }
 
@@ -270,22 +297,51 @@ const writeCells = (
 }
 
 /**
-The row over the wave: each slice's number where it starts. A number that
-would run into the next slice's is left off, keeping just its ▼. The
-slice under the cursor is bold and underlined, and the one playing shows
-▶ in green, so both read without color too.
+The row over the wave: each slice's number where it starts, and each
+marked loop as `{───}` over the part that repeats. A number that would run
+into the next slice's is left off, keeping just its ▼, and a number wins
+over a loop where they meet. The slice under the cursor is bold and
+underlined, its loop bold, and the one playing shows ▶ in green, so all
+read without color too.
 */
 export const sliceNumberRow = (
   slices: readonly Range[],
   view: Range,
   columns: number,
-  marks: { readonly current: number; readonly playing?: number }
+  marks: {
+    readonly current: number
+    readonly playing?: number
+    readonly loops?: ReadonlyArray<Range | undefined>
+  }
 ): Segment[] => {
-  const { current, playing = -2 } = marks
+  const { current, playing = -2, loops = [] } = marks
   const cells: Segment[] = Array.from({ length: columns }, () => ({
     text: ' ',
     style: {},
   }))
+  for (const [index, loop] of loops.entries()) {
+    if (!loop || loop.end <= view.start || loop.start >= view.end) {
+      continue
+    }
+
+    // A loop running off either side of the view is open at that side.
+    const first = Math.max(0, columnOf(loop.start, view, columns))
+    const last = Math.max(
+      first,
+      loop.end > view.end ? columns - 1 : lastColumnOf(loop, view, columns)
+    )
+    const color = SLICE_COLORS[index % SLICE_COLORS.length]
+    const style: CellStyle =
+      index === current ? { color, bold: true } : { color, dim: true }
+    const text =
+      last === first
+        ? '↻'
+        : (loop.start < view.start ? '─' : '{') +
+          '─'.repeat(last - first - 1) +
+          (loop.end > view.end ? '─' : '}')
+    writeCells(cells, first, text, style)
+  }
+
   const starts = slices.map((slice) => columnOf(slice.start, view, columns))
   let free = 0
   for (const [index, column] of starts.entries()) {

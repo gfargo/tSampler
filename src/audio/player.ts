@@ -23,6 +23,11 @@ export type PlayOptions = {
   How much louder to play it (default 1).
   */
   gain?: number
+  /**
+  Where to go round again from, in frames of the sound, once it reaches its
+  end: a held note's loop. It goes round until stopped.
+  */
+  loopFrom?: number
 }
 
 type Voice = {
@@ -31,6 +36,7 @@ type Voice = {
   readonly scale: number
   readonly label: string
   readonly gain: number
+  readonly loopFrom: number | undefined
   position: number
   /**
   Frames left in the stop fade, when stopping.
@@ -81,6 +87,12 @@ export class SlicePlayer implements Renderer {
       scale: options.scale ?? 1,
       label: options.label ?? '',
       gain: options.gain ?? 1,
+      loopFrom:
+        options.loopFrom !== undefined &&
+        options.loopFrom >= 0 &&
+        options.loopFrom < sound.length - 1
+          ? Math.floor(options.loopFrom)
+          : undefined,
       position: 0,
     }
   }
@@ -142,6 +154,13 @@ export class SlicePlayer implements Renderer {
       Math.round(STOP_FADE_SECONDS * this.sampleRate)
     )
     for (let frame = 0; frame < frames; frame++) {
+      if (
+        voice.position >= voice.sound.length &&
+        voice.loopFrom !== undefined
+      ) {
+        voice.position = voice.loopFrom
+      }
+
       if (voice.position >= voice.sound.length || voice.fading === 0) {
         return true
       }
@@ -157,6 +176,9 @@ export class SlicePlayer implements Renderer {
       voice.position++
     }
 
-    return voice.position >= voice.sound.length || voice.fading === 0
+    return (
+      (voice.position >= voice.sound.length && voice.loopFrom === undefined) ||
+      voice.fading === 0
+    )
   }
 }
