@@ -120,8 +120,13 @@ export const OWN: ReadonlyArray<{
   },
   {
     action: 'normalize',
-    keys: [{ char: 'n' }],
+    keys: [{ char: 'n', shift: false }],
     label: 'Make it louder / as recorded',
+  },
+  {
+    action: 'levelSlices',
+    keys: [{ char: 'n', shift: true }],
+    label: 'Even out the slices’ levels / as cut',
   },
   {
     action: 'kind',
@@ -275,6 +280,7 @@ export const HELP_SECTIONS: ReadonlyArray<
       own('autoTrim'),
       own('wholeTake'),
       own('normalize'),
+      own('levelSlices'),
     ],
   ],
   [

@@ -2,10 +2,15 @@ import fs from 'node:fs'
 import path from 'node:path'
 import test from 'ava'
 import { loadSliceSet, readSliceManifest } from '@gfargo/tsoundkit/slices'
+import { decodeWav } from '@gfargo/tsoundkit/wav'
 import {
   fitMarkers,
+  formatDecibels,
   formatSeconds,
+  levelGain,
+  MAX_LEVEL_GAIN,
   MIN_SLICE_FRAMES,
+  NORMALIZE_PEAK,
   silentTakeAdvice,
   takeName,
   type Action,
@@ -42,6 +47,7 @@ const CHOP_ACTIONS: readonly Action[] = [
   'autoTrim',
   'wholeTake',
   'normalize',
+  'levelSlices',
   'kind',
   'noteUp',
   'noteDown',
@@ -360,6 +366,117 @@ test('N makes the take louder, and again puts it back', (t) => {
   t.is(player.played[0]!.options.gain, gain)
   sampler.act('normalize')
   t.is(sampler.getState().gain, 1)
+})
+
+/**
+A soft hit at a quarter second and a loud one at a second and a half.
+*/
+const softAndLoud = () => {
+  const soft = hits([0.25], 2, 0.1)
+  const loud = hits([1.5], 2, 0.8)
+  return {
+    data: soft.map((value, index) => value + loud[index]!),
+    sampleRate: RATE,
+  }
+}
+
+const peakOf = (sound: Float32Array) => {
+  let peak = 0
+  for (const value of sound) {
+    peak = Math.max(peak, Math.abs(value))
+  }
+
+  return peak
+}
+
+test('Shift+N evens out the slices’ levels, and again puts them back', (t) => {
+  const { sampler, player } = makeSampler()
+  sampler.setTake(softAndLoud())
+  sampler.act('detect')
+  t.is(sampler.slices().length, 2)
+  sampler.act('levelSlices')
+  t.true(sampler.getState().levelSlices)
+  t.true(sampler.getState().dirty)
+  t.regex(sampler.getState().message!, /^Even levels/v)
+
+  sampler.act('slice1')
+  sampler.act('slice2')
+  const [soft, loud] = player.played
+  for (const played of [soft!, loud!]) {
+    const peak = peakOf(played.sound) * played.options.gain!
+    t.true(Math.abs(peak - NORMALIZE_PEAK) < 0.01, String(peak))
+  }
+
+  t.true(soft!.options.gain! > loud!.options.gain!)
+
+  sampler.act('levelSlices')
+  t.false(sampler.getState().levelSlices)
+  sampler.act('slice1')
+  t.is(player.played.at(-1)!.options.gain, 1)
+
+  // Backspace takes it back like any other change.
+  sampler.act('takeBack')
+  t.true(sampler.getState().levelSlices)
+  sampler.act('takeBack')
+  t.false(sampler.getState().levelSlices)
+})
+
+test('slices saved at even levels peak alike, and the take stays as it was', (t) => {
+  const { sampler, directory } = makeSampler()
+  const original = softAndLoud()
+  sampler.setTake(original)
+  sampler.act('detect')
+  sampler.act('levelSlices')
+  sampler.act('save')
+  sampler.typeName('', 'return')
+  t.regex(sampler.getState().message!, /^Saved 2 slices at even levels to /v)
+
+  const folder = path.join(directory, 'take-20261214-2130')
+  const set = loadSliceSet(folder, RATE)
+  const peaks = set.slices.map((slice) => peakOf(slice.sound))
+  for (const peak of peaks) {
+    t.true(Math.abs(peak - NORMALIZE_PEAK) < 0.01, String(peak))
+  }
+
+  const saved = decodeWav(fs.readFileSync(path.join(folder, 'take.wav')))
+  t.true(
+    Math.abs(peakOf(saved.data) - peakOf(original.data)) < 0.001,
+    'the take keeps its level'
+  )
+})
+
+test('without Shift+N a set saves at the take’s one level, as before', (t) => {
+  const { sampler, directory } = makeSampler()
+  sampler.setTake(softAndLoud())
+  sampler.act('detect')
+  sampler.act('save')
+  sampler.typeName('', 'return')
+  t.regex(sampler.getState().message!, /^Saved 2 slices to /v)
+  const set = loadSliceSet(path.join(directory, 'take-20261214-2130'), RATE)
+  const [soft, loud] = set.slices.map((slice) => peakOf(slice.sound))
+  t.true(loud! > soft! * 4)
+})
+
+test('a new take starts at the take’s one level', (t) => {
+  const { sampler } = makeSampler()
+  sampler.setTake(softAndLoud())
+  sampler.act('levelSlices')
+  sampler.setTake(softAndLoud())
+  t.false(sampler.getState().levelSlices)
+})
+
+test('evening out stops at +24 dB, and leaves a silent slice alone', (t) => {
+  const quiet = new Float32Array(100).fill(0.001)
+  t.is(levelGain(quiet, { start: 0, end: 100 }), MAX_LEVEL_GAIN)
+  t.is(levelGain(new Float32Array(100), { start: 0, end: 100 }), 1)
+  const half = new Float32Array(100).fill(-0.5)
+  t.is(levelGain(half, { start: 0, end: 100 }), NORMALIZE_PEAK / 0.5)
+})
+
+test('levels read as plus or minus decibels', (t) => {
+  t.is(formatDecibels(2), '+6.0 dB')
+  t.is(formatDecibels(0.5), '-6.0 dB')
+  t.is(formatDecibels(1), '+0.0 dB')
 })
 
 test('S asks for a name and saves the slices where every app finds them', (t) => {

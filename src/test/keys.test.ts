@@ -59,6 +59,8 @@ test('tSampler’s own keys', (t) => {
   t.is(actionFor('=', key(), 'chop'), 'zoomIn')
   t.is(actionFor('', key({ tab: true }), 'chop'), 'switchScreen')
   t.is(actionFor('k', key(), 'chop'), 'kind')
+  t.is(actionFor('n', key(), 'chop'), 'normalize')
+  t.is(actionFor('N', key({ shift: true }), 'chop'), 'levelSlices')
   t.is(actionFor('', key({ upArrow: true }), 'chop'), 'noteUp')
   t.is(actionFor('', key({ downArrow: true }), 'chop'), 'noteDown')
   t.is(actionFor('', key({ downArrow: true }), 'record'), 'noteDown')

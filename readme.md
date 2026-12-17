@@ -17,6 +17,7 @@ Record a take from your mic, or open a WAV file, trim it, and chop it into slice
 - **Cut by hand** with a cursor that snaps to the nearest zero crossing, so slices don't click
 - **Play any slice** from `1`–`0` or under the cursor, with the playing slice lit up and a playhead that shows where it is
 - **Saved sets** of `take.wav`, `01.wav`, `02.wav`… and a `slices.json` you can open again to recut
+- **Even levels**: bring a soft hit and a loud one to the same peak, so the pads in tDrums match without fixing each by hand
 - **Hits or an instrument**: save a set as one-shots for pads, or as notes to play from a keyboard, with each slice's note found for you
 - **Undo and redo** for every cut, trim, level and note change
 
@@ -58,32 +59,33 @@ The wave fills the screen, with each slice in its own color and its number above
 
 A new take opens as one slice. Cut it up with `T` (at every hit), `E` (into equal slices) or `M` (at the cursor), and the line under the wave says so until you do. While something plays, a bold line runs down the wave where it is, and the status line gives the time.
 
-| Keys                   | What they do                                               |
-| ---------------------- | ---------------------------------------------------------- |
-| `Space`                | Play the slice under the cursor, or stop                   |
-| `1`–`9`, `0`           | Play slice 1 to 10                                         |
-| `P`                    | Play the whole trimmed take                                |
-| `←` `→` (`Shift`)      | Move the cursor (further)                                  |
-| `Home` `End`           | Go to the start or end                                     |
-| `[` `]`                | Jump to the previous or next marker                        |
-| `-` `=`                | Zoom out or in around the cursor                           |
-| `M` / `X`              | Cut at the cursor / remove the nearest cut                 |
-| `T`                    | Cut at every hit                                           |
-| `,` `.`                | Fewer or more hits (after `T`)                             |
-| `E`                    | Cut into 4 equal slices; again for 8, 16 and 2             |
-| `\`                    | Clear every cut                                            |
-| `I` / `O`              | Start or end the take at the cursor                        |
-| `Z` / `Shift+Z`        | Trim the silence at both ends / keep the whole take        |
-| `N`                    | Make it louder, up to just under full scale; again to undo |
-| `K`                    | Save as hits or as an instrument (see below)               |
-| `↑` `↓`                | Move the slice's note a semitone (instrument sets)         |
-| `Backspace` / `Ctrl+Y` | Take back the last change / bring it back                  |
-| `S`                    | Save the slices                                            |
-| `L`                    | Load a saved set                                           |
-| `Tab`                  | Switch between Record and Chop                             |
-| `Esc`                  | Stop the sound, or go back                                 |
-| `?` (or `/`)           | Show every key                                             |
-| `Ctrl+Z` / `Ctrl+C`    | Suspend / quit                                             |
+| Keys                   | What they do                                                |
+| ---------------------- | ----------------------------------------------------------- |
+| `Space`                | Play the slice under the cursor, or stop                    |
+| `1`–`9`, `0`           | Play slice 1 to 10                                          |
+| `P`                    | Play the whole trimmed take                                 |
+| `←` `→` (`Shift`)      | Move the cursor (further)                                   |
+| `Home` `End`           | Go to the start or end                                      |
+| `[` `]`                | Jump to the previous or next marker                         |
+| `-` `=`                | Zoom out or in around the cursor                            |
+| `M` / `X`              | Cut at the cursor / remove the nearest cut                  |
+| `T`                    | Cut at every hit                                            |
+| `,` `.`                | Fewer or more hits (after `T`)                              |
+| `E`                    | Cut into 4 equal slices; again for 8, 16 and 2              |
+| `\`                    | Clear every cut                                             |
+| `I` / `O`              | Start or end the take at the cursor                         |
+| `Z` / `Shift+Z`        | Trim the silence at both ends / keep the whole take         |
+| `N`                    | Make it louder, up to just under full scale; again to undo  |
+| `Shift+N`              | Even out the slices' levels; again for the take's one level |
+| `K`                    | Save as hits or as an instrument (see below)                |
+| `↑` `↓`                | Move the slice's note a semitone (instrument sets)          |
+| `Backspace` / `Ctrl+Y` | Take back the last change / bring it back                   |
+| `S`                    | Save the slices                                             |
+| `L`                    | Load a saved set                                            |
+| `Tab`                  | Switch between Record and Chop                              |
+| `Esc`                  | Stop the sound, or go back                                  |
+| `?` (or `/`)           | Show every key                                              |
+| `Ctrl+Z` / `Ctrl+C`    | Suspend / quit                                              |
 
 If you try to record, load or quit with slices you haven't saved, or quit while recording, tSampler asks first: press the same key again to go on, or `S` to save. While a take is coming in, only `Enter` (to stop), `Esc`, `?` (or `/`) and `Ctrl+C` do anything.
 
@@ -109,6 +111,8 @@ drum-loop/
   slices.json    where the trim and the cuts are, whether it's hits or an
                  instrument, and each slice's note, so you can open it to recut
 ```
+
+Slices keep the take's one level unless you press `Shift+N` first: then each slice is made louder or quieter on its own so they all peak at -1 dB, as `N` does for a whole take, and the line under the wave shows how much for the slice under the cursor. A slice is never made more than 24 dB louder, so the near silence between hits isn't raised to a roar. Only the slice files change: `take.wav` keeps its level, so a set opened to recut starts at the take's one level again.
 
 Sets are kept in one folder that every tSoundKit app shares: `~/.config/tsoundkit/slices` on Linux, `~/Library/Application Support/tsoundkit/slices` on macOS and `%APPDATA%\tsoundkit\slices` on Windows. Set `TSOUNDKIT_SLICES_DIR` to an absolute path, or pass `--folder`, to keep them somewhere else.
 
