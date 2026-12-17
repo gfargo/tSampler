@@ -30,7 +30,9 @@ export const SHARED: Partial<Record<SharedAction, ActionKeys>> = keyMap({
   tapTempo: undefined,
   click: undefined,
   quantize: undefined,
+  snapLoop: undefined,
   exportMidi: undefined,
+  sampleSets: undefined,
   help: {
     keys: [
       { char: '/', shift: true },
