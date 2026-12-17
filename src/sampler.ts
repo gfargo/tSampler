@@ -6,7 +6,7 @@ import type {
   Recording,
   StartedRecording,
 } from '@gfargo/tsoundkit/record'
-import { detectPitch, noteName } from '@gfargo/tsoundkit/instrument'
+import { detectPitch, loopSound, noteName } from '@gfargo/tsoundkit/instrument'
 import {
   addMarker,
   cutSlice,
@@ -31,6 +31,7 @@ import {
 import { writeFileAtomic } from '@gfargo/tsoundkit/autosave'
 import { encodeWav, resample } from '@gfargo/tsoundkit/wav'
 import type { Playing, PlayOptions } from './audio/player.js'
+import { findLoop, loopIn, minLoopFrames, withLoop } from './loop.js'
 
 export type Screen = 'record' | 'chop' | 'open'
 
@@ -117,6 +118,12 @@ export type SamplerState = {
   found from the sound when an instrument set is saved.
   */
   readonly noteOverrides: Readonly<Record<number, number>>
+  /**
+  The part of a slice that repeats while a key is held in tPiano, tBass or
+  tBand, in take frames: at most one in each slice. Saved with instrument
+  sets.
+  */
+  readonly loops: readonly Range[]
 }
 
 /**
@@ -174,7 +181,13 @@ export type SamplerOptions = {
 
 type Snapshot = Pick<
   SamplerState,
-  'trim' | 'markers' | 'gain' | 'levelSlices' | 'kind' | 'noteOverrides'
+  | 'trim'
+  | 'markers'
+  | 'gain'
+  | 'levelSlices'
+  | 'kind'
+  | 'noteOverrides'
+  | 'loops'
 >
 
 /**
@@ -400,6 +413,7 @@ export class Sampler {
     showHelp: false,
     kind: 'hits',
     noteOverrides: NO_NOTES,
+    loops: [],
   }
 
   private readonly listeners = new Set<() => void>()
@@ -503,6 +517,7 @@ export class Sampler {
       dirty: false,
       kind: 'hits',
       noteOverrides: NO_NOTES,
+      loops: [],
     })
   }
 
@@ -514,9 +529,18 @@ export class Sampler {
       const manifest = readSliceManifest(folder)
       const take = loadTake(path.join(folder, manifest.take))
       const noteOverrides: Record<number, number> = {}
+      const loops: Range[] = []
       for (const slice of manifest.slices) {
         if (slice.note !== undefined) {
           noteOverrides[slice.start] = slice.note
+        }
+
+        // Saved from the slice's own start; kept here by place in the take.
+        if (slice.loopStart !== undefined && slice.loopEnd !== undefined) {
+          loops.push({
+            start: slice.start + slice.loopStart,
+            end: slice.start + slice.loopEnd,
+          })
         }
       }
 
@@ -529,6 +553,7 @@ export class Sampler {
         dirty: false,
         kind: manifest.kind ?? 'hits',
         noteOverrides,
+        loops,
       })
       return undefined
     } catch (error) {
@@ -560,6 +585,14 @@ export class Sampler {
       detected,
       byHand: override !== undefined && override !== detected,
     }
+  }
+
+  /**
+  The loop marked in slice `index` (from 0), in take frames, if any.
+  */
+  loopOf(index: number): Range | undefined {
+    const slice = this.slices()[index]
+    return slice ? loopIn(this.state.loops, slice) : undefined
   }
 
   /**
@@ -730,6 +763,11 @@ export class Sampler {
       return
     }
 
+    if (isLoopAction(action)) {
+      this.loopKey(action)
+      return
+    }
+
     // Keys that don't cut were handled in act().
     // eslint-disable-next-line @typescript-eslint/switch-exhaustiveness-check
     switch (action) {
@@ -815,12 +853,7 @@ export class Sampler {
       }
 
       case 'clear': {
-        if (this.state.markers.length === 0) {
-          this.set({ message: 'No markers to clear' })
-          return
-        }
-
-        this.change({ markers: [] }, 'Cleared every marker: one slice')
+        this.clearMarkers()
         break
       }
 
@@ -885,6 +918,15 @@ export class Sampler {
     }
   }
 
+  private clearMarkers(): void {
+    if (this.state.markers.length === 0) {
+      this.set({ message: 'No markers to clear' })
+      return
+    }
+
+    this.change({ markers: [] }, 'Cleared every marker: one slice')
+  }
+
   private stepSensitivity(direction: 1 | -1): void {
     const sensitivity =
       Math.round(clamp(this.state.sensitivity + direction / 10, 0, 1) * 10) / 10
@@ -942,8 +984,9 @@ export class Sampler {
   }
 
   private snapshot(): Snapshot {
-    const { trim, markers, gain, levelSlices, kind, noteOverrides } = this.state
-    return { trim, markers, gain, levelSlices, kind, noteOverrides }
+    const { trim, markers, gain, levelSlices, kind, noteOverrides, loops } =
+      this.state
+    return { trim, markers, gain, levelSlices, kind, noteOverrides, loops }
   }
 
   private takeBack(): void {
@@ -988,6 +1031,7 @@ export class Sampler {
       dirty,
       kind,
       noteOverrides,
+      loops,
     }: {
       trim: Range
       markers: readonly number[]
@@ -996,6 +1040,7 @@ export class Sampler {
       dirty: boolean
       kind: SliceKind
       noteOverrides: Readonly<Record<number, number>>
+      loops: readonly Range[]
     }
   ): void {
     this.options.player.stop()
@@ -1016,6 +1061,7 @@ export class Sampler {
       dirty,
       kind,
       noteOverrides,
+      loops,
       playing: undefined,
       saveName: undefined,
     })
@@ -1184,6 +1230,7 @@ export class Sampler {
       dirty: trim.end > trim.start,
       kind: 'hits',
       noteOverrides: NO_NOTES,
+      loops: [],
     })
     const seconds = formatSeconds(data.length / take.sampleRate)
     notes.unshift(`Recorded ${seconds} with ${recording.recorder}`)
@@ -1627,7 +1674,7 @@ export class Sampler {
   }
 
   private savedMessage(
-    slices: ReadonlyArray<{ note?: number }>,
+    slices: ReadonlyArray<{ note?: number; loopStart?: number }>,
     folder: string
   ): string {
     // The set's name first, so a narrow window cuts the folder it is in.
@@ -1637,12 +1684,16 @@ export class Sampler {
       return `${saved} to ${where}`
     }
 
+    const looped = slices.filter(
+      (slice) => slice.loopStart !== undefined
+    ).length
     const without = slices.filter((slice) => slice.note === undefined).length
     const missing =
       without === 0
         ? ''
         : ` (${without} with no clear note: ↑ ↓ give ${without === 1 ? 'it' : 'them'} one)`
-    return `${saved} as an instrument${missing} to ${where}`
+    const loops = looped === 0 ? '' : `, ${looped} looped,`
+    return `${saved} as an instrument${loops}${missing} to ${where}`
   }
 
   /**
@@ -1711,6 +1762,174 @@ export class Sampler {
     )
   }
 
+  /**
+  The slice under the cursor, for a key that works on an instrument's
+  slices, or undefined after saying why there is none.
+  */
+  private instrumentSlice(
+    what: string
+  ): { index: number; slice: Range; take: Take } | undefined {
+    const { take, kind, cursor } = this.state
+    if (kind !== 'instrument') {
+      this.set({ message: `${what} are for instruments: K makes this set one` })
+      return undefined
+    }
+
+    const index = sliceIndexAt(this.slices(), cursor)
+    const slice = this.slices()[index]
+    if (!take || !slice) {
+      this.set({ message: 'Move the cursor onto a slice first' })
+      return undefined
+    }
+
+    return { index, slice, take }
+  }
+
+  private loopText(loop: Range, take: Take): string {
+    const at = (frame: number) => formatSeconds(frame / take.sampleRate)
+    return `${at(loop.start).replace(' s', '')}–${at(loop.end)}`
+  }
+
+  private loopKey(action: LoopAction) {
+    if (action === 'findLoop') {
+      this.findOrRemoveLoop()
+    } else if (action === 'hold') {
+      this.hold()
+    } else {
+      this.markLoop(action === 'loopStart')
+    }
+  }
+
+  /**
+  Start or end the loop of the slice under the cursor there. The other end
+  stays where it was, or is the slice's own end or start when there was no
+  loop yet.
+  */
+  private markLoop(start: boolean): void {
+    const found = this.instrumentSlice('Loops')
+    if (!found) {
+      return
+    }
+
+    const { index, slice, take } = found
+    const at = clamp(
+      nearestZeroCrossing(take.data, this.state.cursor),
+      slice.start,
+      slice.end
+    )
+    const old = this.loopOf(index)
+    const shortest = minLoopFrames(take.sampleRate)
+    const loop = start
+      ? {
+          start: at,
+          end: old && old.end - at >= shortest ? old.end : slice.end,
+        }
+      : {
+          start: old && at - old.start >= shortest ? old.start : slice.start,
+          end: at,
+        }
+    if (loop.end - loop.start < shortest) {
+      this.set({
+        message: `Too short to loop: a loop is at least ${formatSeconds(shortest / take.sampleRate)}`,
+      })
+      return
+    }
+
+    this.change(
+      { loops: withLoop(this.state.loops, slice, loop) },
+      `Slice ${index + 1} loops ${this.loopText(loop, take)} (H hears it held)`
+    )
+  }
+
+  /**
+  Find a steady loop in the slice under the cursor, or take away the one it
+  has.
+  */
+  private findOrRemoveLoop(): void {
+    const found = this.instrumentSlice('Loops')
+    if (!found) {
+      return
+    }
+
+    const { index, slice, take } = found
+    if (this.loopOf(index)) {
+      this.change(
+        { loops: withLoop(this.state.loops, slice, undefined) },
+        `Slice ${index + 1} has no loop now (F finds one)`
+      )
+      return
+    }
+
+    const loop = findLoop(take.data, slice, take.sampleRate)
+    if (!loop) {
+      this.set({
+        message: `No steady part to loop in slice ${index + 1}: mark one with { and }`,
+      })
+      return
+    }
+
+    this.change(
+      { loops: withLoop(this.state.loops, slice, loop) },
+      `Found a loop in slice ${index + 1}: ${this.loopText(loop, take)} (H hears it held)`
+    )
+  }
+
+  /**
+  Play the slice under the cursor as a held key plays it: through to its
+  loop's end, then round the loop until stopped, with the seam blended as
+  tSoundKit blends it.
+  */
+  private hold(): void {
+    const found = this.instrumentSlice('Held notes')
+    if (!found || this.soundOff()) {
+      return
+    }
+
+    const { index, slice, take } = found
+    const loop = this.loopOf(index)
+    if (!loop) {
+      this.set({
+        message: `Slice ${index + 1} has no loop: F finds one, { and } mark one`,
+      })
+      return
+    }
+
+    const { player } = this.options
+    const scale = take.sampleRate / player.sampleRate
+    const sound = resample(
+      cutSlice(take.data, slice, { sampleRate: take.sampleRate }),
+      take.sampleRate,
+      player.sampleRate
+    )
+    const looped = loopSound(
+      sound,
+      {
+        start: Math.round((loop.start - slice.start) / scale),
+        end: Math.min(
+          sound.length,
+          Math.round((loop.end - slice.start) / scale)
+        ),
+      },
+      player.sampleRate
+    )
+    if (!looped) {
+      this.set({ message: `Slice ${index + 1}'s loop is too short to hold` })
+      return
+    }
+
+    player.play(looped.sound, {
+      origin: slice.start,
+      scale,
+      label: String(index + 1),
+      gain: this.sliceGain(index),
+      loopFrom: looped.loopFrom,
+    })
+    this.set({
+      playing: player.playing,
+      message: `Holding slice ${index + 1}: Space stops`,
+    })
+  }
+
   private save(typed: string): void {
     const {
       take,
@@ -1730,6 +1949,16 @@ export class Sampler {
     const notes =
       kind === 'instrument'
         ? this.slices().map((_, index) => this.noteOf(index)?.note)
+        : undefined
+    // Loops are saved from each slice's own start, and only for instruments.
+    const loops =
+      kind === 'instrument'
+        ? this.slices().map((slice, index) => {
+            const loop = this.loopOf(index)
+            return loop
+              ? { start: loop.start - slice.start, end: loop.end - slice.start }
+              : undefined
+          })
         : undefined
     // Samples in the saved part that end up past full scale are cut off.
     let clipped = 0
@@ -1762,6 +1991,7 @@ export class Sampler {
             safeName(wanted) === path.basename(folder),
           kind,
           notes,
+          loops,
         }
       )
       if (levelSlices) {
@@ -1842,6 +2072,10 @@ export type Action =
   | 'kind'
   | 'noteUp'
   | 'noteDown'
+  | 'loopStart'
+  | 'loopEnd'
+  | 'findLoop'
+  | 'hold'
   | 'open'
   | 'up'
   | 'down'
@@ -1874,6 +2108,18 @@ const NOT_CHOP = new Set<Action>([
 ])
 
 const isChopAction = (action: Action) => !NOT_CHOP.has(action)
+
+type LoopAction = 'loopStart' | 'loopEnd' | 'findLoop' | 'hold'
+
+const LOOP_ACTIONS = new Set<Action>([
+  'loopStart',
+  'loopEnd',
+  'findLoop',
+  'hold',
+])
+
+const isLoopAction = (action: Action): action is LoopAction =>
+  LOOP_ACTIONS.has(action)
 
 /**
 The keys that still work while the help is showing.

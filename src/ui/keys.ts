@@ -68,12 +68,12 @@ export const OWN: ReadonlyArray<{
   { action: 'rightFar', keys: [{ name: 'right', shift: true }], label: '' },
   {
     action: 'previousMarker',
-    keys: [{ char: '[' }],
+    keys: [{ char: '[', shift: false }],
     label: 'Jump to the previous marker',
   },
   {
     action: 'nextMarker',
-    keys: [{ char: ']' }],
+    keys: [{ char: ']', shift: false }],
     label: 'Jump to the next marker',
   },
   { action: 'zoomOut', keys: [{ char: '-' }], label: 'Zoom out' },
@@ -144,6 +144,26 @@ export const OWN: ReadonlyArray<{
     action: 'noteDown',
     keys: [{ name: 'down' }],
     label: 'Move the slice’s note down a semitone',
+  },
+  {
+    action: 'loopStart',
+    keys: [{ char: '[', shift: true }],
+    label: 'Start the slice’s loop here',
+  },
+  {
+    action: 'loopEnd',
+    keys: [{ char: ']', shift: true }],
+    label: 'End the slice’s loop here',
+  },
+  {
+    action: 'findLoop',
+    keys: [{ char: 'f' }],
+    label: 'Find a steady loop in the slice / take it away',
+  },
+  {
+    action: 'hold',
+    keys: [{ char: 'h' }],
+    label: 'Hold the slice: its loop goes round until Space',
   },
   { action: 'save', keys: [{ char: 's' }], label: 'Save the slices' },
   { action: 'open', keys: [{ char: 'l' }], label: 'Load a saved set' },
@@ -288,6 +308,14 @@ export const HELP_SECTIONS: ReadonlyArray<
   [
     'Hits or instrument',
     [own('kind'), ['↑ ↓', 'Move the slice’s note (instrument sets)']],
+  ],
+  [
+    'Loops (instrument sets)',
+    [
+      ['{ }', 'Start / end the slice’s loop here'],
+      own('findLoop'),
+      own('hold'),
+    ],
   ],
   ['Files', [own('save'), own('open'), own('switchScreen')]],
   ['App', [shared('help'), shared('suspend'), shared('quit')]],

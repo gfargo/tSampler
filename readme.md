@@ -79,6 +79,9 @@ A new take opens as one slice. Cut it up with `T` (at every hit), `E` (into equa
 | `Shift+N`              | Even out the slices' levels; again for the take's one level |
 | `K`                    | Save as hits or as an instrument (see below)                |
 | `↑` `↓`                | Move the slice's note a semitone (instrument sets)          |
+| `{` `}`                | Start or end the slice's loop here (instrument sets)        |
+| `F`                    | Find a steady loop in the slice, or take it away            |
+| `H`                    | Hold the slice: its loop goes round until `Space`           |
 | `Backspace` / `Ctrl+Y` | Take back the last change / bring it back                   |
 | `S`                    | Save the slices                                             |
 | `L`                    | Load a saved set                                            |
@@ -98,6 +101,8 @@ A set is saved as one of two kinds, and the other apps play it to match:
 
 `K` switches between the two. In an instrument, the line under the wave shows the note tSampler hears in the slice under the cursor, such as `note A3`, or `no clear note` for a drum hit or noise. If it hears the wrong note, or none, `↑` and `↓` move that slice's note a semitone (a slice with no clear note starts at middle C), and the line says `(by hand)`. Slices with no note are saved without one, and the save says how many. A note moved by hand stays with its slice while you cut elsewhere, and `Backspace` takes it back like any other change.
 
+A slice in an instrument can also have a loop: the part that repeats while a key is held, so a short note rings on in tPiano, tBass and tBand instead of stopping. `F` finds one for you, in the steadiest stretch after the attack, cut where the wave crosses zero and as a whole number of the note's cycles, so going round doesn't click; `F` again takes it away. `{` and `}` (`Shift+[` and `Shift+]`) move its start or end to the cursor instead. The loop shows as `{───}` over the wave, with its ends as faint dotted lines, and the line under the wave says where it runs, such as `loop 0.21–0.48 s`. `H` plays the slice and keeps going round its loop until you press `Space`, so you can hear it before you save. Loops are saved with their slices and come back when you open the set; a hits set saves none.
+
 ### Saving and loading
 
 `S` asks for a name (a new take is named for when you recorded it) and saves a folder of its own:
@@ -109,7 +114,7 @@ drum-loop/
   02.wav
   ...
   slices.json    where the trim and the cuts are, whether it's hits or an
-                 instrument, and each slice's note, so you can open it to recut
+                 instrument, and each slice's note and loop, so you can open it to recut
 ```
 
 Slices keep the take's one level unless you press `Shift+N` first: then each slice is made louder or quieter on its own so they all peak at -1 dB, as `N` does for a whole take, and the line under the wave shows how much for the slice under the cursor. A slice is never made more than 24 dB louder, so the near silence between hits isn't raised to a roar. Only the slice files change: `take.wav` keeps its level, so a set opened to recut starts at the take's one level again.
