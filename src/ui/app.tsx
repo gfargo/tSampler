@@ -17,6 +17,7 @@ import { CannotSuspendError, suspendToShell } from '@gfargo/tsoundkit/terminal'
 import { Box, HelpScreen, Text } from '@gfargo/tsoundkit/ink'
 import {
   CLIP_LEVEL,
+  formatDecibels,
   formatSeconds,
   type Sampler,
   type SamplerState,
@@ -369,6 +370,9 @@ function ChopScreen({
     slices,
     cursor: state.cursor,
     gain: state.gain,
+    sliceGains: state.levelSlices
+      ? slices.map((_, index) => sampler.sliceGain(index))
+      : undefined,
     playing,
     peaks,
   })
@@ -437,15 +441,23 @@ function ChopScreen({
               style: { dim: true },
               drop: 3,
             },
-            ...(state.gain === 1
-              ? []
-              : [
+            ...(slice && state.levelSlices
+              ? [
                   {
-                    text: `+${(20 * Math.log10(state.gain)).toFixed(1)} dB`,
+                    text: `evened ${formatDecibels(sampler.sliceGain(current))}`,
                     style: { color: 'yellow' },
                     drop: 1,
                   },
-                ]),
+                ]
+              : state.gain === 1
+                ? []
+                : [
+                    {
+                      text: formatDecibels(state.gain),
+                      style: { color: 'yellow' },
+                      drop: 1,
+                    },
+                  ]),
           ],
           width
         )}

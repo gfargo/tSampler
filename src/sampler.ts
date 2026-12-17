@@ -28,7 +28,8 @@ import {
   type SliceKind,
   type SliceSetEntry,
 } from '@gfargo/tsoundkit/slices'
-import { resample } from '@gfargo/tsoundkit/wav'
+import { writeFileAtomic } from '@gfargo/tsoundkit/autosave'
+import { encodeWav, resample } from '@gfargo/tsoundkit/wav'
 import type { Playing, PlayOptions } from './audio/player.js'
 
 export type Screen = 'record' | 'chop' | 'open'
@@ -72,6 +73,11 @@ export type SamplerState = {
   How much louder the take plays and saves (1 as recorded).
   */
   readonly gain: number
+  /**
+  Whether each slice plays and saves at its own level, so they all peak
+  as loud as Normalize makes a take, instead of at the take's one level.
+  */
+  readonly levelSlices: boolean
   readonly cursor: number
   /**
   The part of the take the waveform shows.
@@ -168,7 +174,7 @@ export type SamplerOptions = {
 
 type Snapshot = Pick<
   SamplerState,
-  'trim' | 'markers' | 'gain' | 'kind' | 'noteOverrides'
+  'trim' | 'markers' | 'gain' | 'levelSlices' | 'kind' | 'noteOverrides'
 >
 
 /**
@@ -185,6 +191,12 @@ export const EVEN_COUNTS = [4, 8, 16, 2] as const
 How loud Normalize makes the take's peak: -1 dB.
 */
 export const NORMALIZE_PEAK = 0.891
+
+/**
+The most Shift+N makes a quiet slice louder when it evens the levels: +24
+dB, so a slice of near silence between hits isn't raised to a roar.
+*/
+export const MAX_LEVEL_GAIN = 10 ** (24 / 20)
 
 /**
 A peak this high counts as clipped.
@@ -332,6 +344,23 @@ const peakIn = (data: Float32Array, range: Range): number => {
 }
 
 /**
+How much louder a slice of `data` has to be to peak at `NORMALIZE_PEAK`,
+no more than `MAX_LEVEL_GAIN`. A silent slice stays as it is.
+*/
+export const levelGain = (data: Float32Array, range: Range): number => {
+  const peak = peakIn(data, range)
+  return peak === 0 ? 1 : Math.min(MAX_LEVEL_GAIN, NORMALIZE_PEAK / peak)
+}
+
+/**
+A level as "+6.2 dB" or "-1.5 dB".
+*/
+export const formatDecibels = (gain: number): string => {
+  const decibels = 20 * Math.log10(gain)
+  return `${decibels < 0 ? '-' : '+'}${Math.abs(decibels).toFixed(1)} dB`
+}
+
+/**
 Markers kept inside a new trim: in order, and none so near either end that
 it would leave a slice too short to hear.
 */
@@ -354,6 +383,7 @@ export class Sampler {
     trim: EMPTY,
     markers: [],
     gain: 1,
+    levelSlices: false,
     cursor: 0,
     view: EMPTY,
     sensitivity: 0.5,
@@ -391,10 +421,15 @@ export class Sampler {
   private playable: { take: Take; data: Float32Array } | undefined
   /**
   Work kept for the take that is open: hits found at each sensitivity and
-  trim, and the note found in each slice.
+  trim, the note found in each slice and each slice's level.
   */
   private onsets = new Map<string, number[]>()
   private pitches = new Map<string, number | undefined>()
+  /**
+  How much louder each slice is made to even out the levels, by where it
+  starts and ends.
+  */
+  private sliceLevels = new Map<string, number>()
   private closed = false
   /**
   Enter was pressed again while the recorder was starting: stop it as soon
@@ -813,6 +848,11 @@ export class Sampler {
         break
       }
 
+      case 'levelSlices': {
+        this.switchLevels()
+        break
+      }
+
       case 'takeBack': {
         this.takeBack()
         break
@@ -902,8 +942,8 @@ export class Sampler {
   }
 
   private snapshot(): Snapshot {
-    const { trim, markers, gain, kind, noteOverrides } = this.state
-    return { trim, markers, gain, kind, noteOverrides }
+    const { trim, markers, gain, levelSlices, kind, noteOverrides } = this.state
+    return { trim, markers, gain, levelSlices, kind, noteOverrides }
   }
 
   private takeBack(): void {
@@ -968,6 +1008,7 @@ export class Sampler {
       trim,
       markers: normalizeMarkers(markers, trim),
       gain: 1,
+      levelSlices: false,
       cursor: trim.start,
       view: { start: 0, end: take.data.length },
       name,
@@ -987,6 +1028,7 @@ export class Sampler {
     this.playable = undefined
     this.onsets = new Map()
     this.pitches = new Map()
+    this.sliceLevels = new Map()
   }
 
   private async record(confirmed: boolean): Promise<void> {
@@ -1464,6 +1506,41 @@ export class Sampler {
     )
   }
 
+  private switchLevels(): void {
+    const levelSlices = !this.state.levelSlices
+    this.change(
+      { levelSlices },
+      levelSlices
+        ? 'Even levels: each slice peaks at -1 dB (Shift+N: as cut)'
+        : 'Each slice at the take’s level (Shift+N: even them out)'
+    )
+  }
+
+  /**
+  How much louder slice `index` (from 0) plays and saves: its own level
+  when the levels are evened out, otherwise the take's.
+  */
+  sliceGain(index: number): number {
+    const { take, gain, levelSlices } = this.state
+    const slice = this.slices()[index]
+    return levelSlices && take && slice ? this.levelOf(take, slice) : gain
+  }
+
+  /**
+  How much louder a slice is made to even out the levels, worked out once
+  for each slice.
+  */
+  private levelOf(take: Take, slice: Range): number {
+    const key = `${slice.start}:${slice.end}`
+    let level = this.sliceLevels.get(key)
+    if (level === undefined) {
+      level = levelGain(take.data, slice)
+      this.sliceLevels.set(key, level)
+    }
+
+    return level
+  }
+
   private playAtCursor(): void {
     const slices = this.slices()
     const index = sliceIndexAt(slices, this.state.cursor)
@@ -1484,7 +1561,7 @@ export class Sampler {
   }
 
   private playSlice(index: number): void {
-    const { take, gain } = this.state
+    const { take } = this.state
     const slice = this.slices()[index]
     if (!take || !slice) {
       this.set({
@@ -1504,7 +1581,7 @@ export class Sampler {
       origin: slice.start,
       scale: take.sampleRate / player.sampleRate,
       label: String(index + 1),
-      gain,
+      gain: this.sliceGain(index),
     })
     this.set({ playing: player.playing })
   }
@@ -1555,8 +1632,9 @@ export class Sampler {
   ): string {
     // The set's name first, so a narrow window cuts the folder it is in.
     const where = `${path.basename(folder)}, in ${homeShort(path.dirname(folder))}`
+    const saved = `Saved ${slicesText(slices.length)}${this.state.levelSlices ? ' at even levels' : ''}`
     if (this.state.kind === 'hits') {
-      return `Saved ${slicesText(slices.length)} to ${where}`
+      return `${saved} to ${where}`
     }
 
     const without = slices.filter((slice) => slice.note === undefined).length
@@ -1564,7 +1642,7 @@ export class Sampler {
       without === 0
         ? ''
         : ` (${without} with no clear note: ↑ ↓ give ${without === 1 ? 'it' : 'them'} one)`
-    return `Saved ${slicesText(slices.length)} as an instrument${missing} to ${where}`
+    return `${saved} as an instrument${missing} to ${where}`
   }
 
   /**
@@ -1639,6 +1717,7 @@ export class Sampler {
       trim,
       markers,
       gain,
+      levelSlices,
       name = 'sample',
       folder,
       kind,
@@ -1685,6 +1764,21 @@ export class Sampler {
           notes,
         }
       )
+      if (levelSlices) {
+        // Each slice is written again at its own level. The take keeps
+        // its one level, so the set can be cut again from it.
+        for (const slice of saved.manifest.slices) {
+          const level = this.levelOf(take, slice)
+          const sound = cutSlice(take.data, slice, {
+            sampleRate: take.sampleRate,
+          }).map((value) => value * level)
+          writeFileAtomic(
+            path.join(saved.folder, slice.file),
+            encodeWav(sound, take.sampleRate)
+          )
+        }
+      }
+
       if (gain !== 1) {
         // The saved take is the louder one from now on.
         this.state = { ...this.state, take: { ...take, data } }
@@ -1741,6 +1835,7 @@ export type Action =
   | 'autoTrim'
   | 'wholeTake'
   | 'normalize'
+  | 'levelSlices'
   | 'takeBack'
   | 'bringBack'
   | 'save'

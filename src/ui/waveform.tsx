@@ -44,6 +44,11 @@ export type WaveformInput = {
   cursor: number
   gain?: number
   /**
+  Each slice's own level, in place of `gain` inside the trim, when the
+  slices' levels are evened out.
+  */
+  sliceGains?: readonly number[]
+  /**
   The frame being played, and the slice it is in (-1 for the whole take).
   */
   playing?: { frame: number; slice: number }
@@ -111,6 +116,7 @@ export const waveformRows = ({
   slices,
   cursor,
   gain = 1,
+  sliceGains,
   playing,
   peaks = waveformPeaks(data, view, columns),
 }: WaveformInput): Segment[][] => {
@@ -123,12 +129,6 @@ export const waveformRows = ({
     slices.slice(1).map((slice) => columnOf(slice.start, view, columns))
   )
   for (let column = 0; column < columns; column++) {
-    const peak = peaks[column] ?? { min: 0, max: 0 }
-    // On a soft curve, so quiet tails and a quiet mic still show.
-    const level =
-      Math.min(1, Math.max(-peak.min, peak.max) * gain) ** DRAW_CURVE
-    // In half rows, at least one for any sound at all.
-    heights.push(level > 0 ? Math.max(1, Math.round(level * half * 2)) : 0)
     // A column covers a run of frames: it is inside the trim when any of
     // them is, and takes the color of the slice its last frame is in, so a
     // column a slice starts in shows that slice, as its number does.
@@ -137,6 +137,13 @@ export const waveformRows = ({
     const inside = last >= trim.start && first < trim.end
     const lastSlice = sliceAt(slices, last)
     const slice = lastSlice === -1 ? sliceAt(slices, first) : lastSlice
+    const peak = peaks[column] ?? { min: 0, max: 0 }
+    const louder = (inside ? sliceGains?.[slice] : undefined) ?? gain
+    // On a soft curve, so quiet tails and a quiet mic still show.
+    const level =
+      Math.min(1, Math.max(-peak.min, peak.max) * louder) ** DRAW_CURVE
+    // In half rows, at least one for any sound at all.
+    heights.push(level > 0 ? Math.max(1, Math.round(level * half * 2)) : 0)
     let style: CellStyle = inside
       ? {
           // The whole take playing keeps the slices' colors, so the

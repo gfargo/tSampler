@@ -51,6 +51,34 @@ const twoSlices = (playing?: { frame: number; slice: number }) =>
     playing,
   })
 
+test('evened levels draw each slice at its own level', (t) => {
+  const data = new Float32Array(100)
+  data.fill(0.05, 0, 50)
+  data.fill(0.8, 50, 100)
+  const draw = (sliceGains?: readonly number[]) =>
+    waveformRows({
+      data,
+      view: { start: 0, end: 100 },
+      columns: 10,
+      rows: 4,
+      trim: { start: 0, end: 100 },
+      slices: [
+        { start: 0, end: 50 },
+        { start: 50, end: 100 },
+      ],
+      cursor: 99,
+      sliceGains,
+    })
+  // The top row is empty over the quiet slice until it is made louder.
+  t.is(text(draw()[0]!).slice(0, 4).trim(), '')
+  t.not(
+    text(draw([16, 1])[0]!)
+      .slice(0, 4)
+      .trim(),
+    ''
+  )
+})
+
 test('the playhead is a bold line in no slice’s color', (t) => {
   const rows = twoSlices({ frame: 75, slice: 1 })
   for (const row of rows) {
