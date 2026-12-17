@@ -12,6 +12,7 @@ import {
   startRecording,
   unavailableRecorder,
 } from '@gfargo/tsoundkit/record'
+import { latencyProblem, rangeCheck } from '@gfargo/tsoundkit/settings'
 import {
   isSliceSet,
   listSliceSets,
@@ -90,12 +91,9 @@ const fail = (message: string): never => {
 const { flags } = cli
 const directory = path.resolve(flags.folder ?? slicesDirectory())
 
-if (
-  !Number.isSafeInteger(flags.rate) ||
-  flags.rate < 8000 ||
-  flags.rate > 192_000
-) {
-  fail('--rate needs a sample rate from 8000 to 192000')
+const rateReason = rangeCheck(8000, 192_000, { wholeNumber: true })(flags.rate)
+if (rateReason !== undefined) {
+  fail(`--rate ${rateReason}`)
 }
 
 if (
@@ -106,14 +104,12 @@ if (
     flags.max <= MAX_RECORD_SECONDS
   )
 ) {
-  fail(`--max needs a number of seconds up to ${MAX_RECORD_SECONDS}`)
+  fail(`--max must be a number of seconds up to ${MAX_RECORD_SECONDS}`)
 }
 
-if (
-  flags.latency !== undefined &&
-  !(Number.isFinite(flags.latency) && flags.latency >= 0 && flags.latency <= 2)
-) {
-  fail('--latency needs a number of seconds from 0 to 2')
+const latency = latencyProblem(flags.latency)
+if (latency !== undefined) {
+  fail(latency)
 }
 
 const problem =
@@ -146,7 +142,7 @@ let chosen = known
 if (flags.recordCommand !== undefined) {
   const custom = parseRecorder(flags.recordCommand)
   if (!custom) {
-    fail('--record-command needs a command')
+    fail('--record-command is empty')
   }
 
   chosen = [custom!]

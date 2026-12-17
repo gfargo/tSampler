@@ -54,3 +54,9 @@ test('a custom stream command is the only player tried', async (t) => {
   })
   t.deepEqual(tried, ['pacat'])
 })
+
+test('an empty stream command is refused', async (t) => {
+  const { output, problem } = await openOutput({ streamCommand: ' ' })
+  t.is(output.kind, 'silent')
+  t.is(problem, '--stream is empty')
+})
