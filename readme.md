@@ -106,7 +106,7 @@ A slice in an instrument can also have a loop: the part that repeats while a key
 
 ### Saving and loading
 
-`S` asks for a name (a new take is named for when you recorded it) and saves a folder of its own:
+`S` asks for a name and saves a folder of its own. It suggests one (the set's own, or for a new take when you recorded it): the first key you type replaces it, and `→` keeps it to type on after it. Names can be in any script, such as `Café` or `東京`; the folder gets the name in lower case, with spaces as `-` and anything a file name can't hold left out, and the prompt shows the folder it will make as you type, `-2` and all when the name is taken:
 
 ```text
 drum-loop/

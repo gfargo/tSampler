@@ -19,8 +19,10 @@ import {
   normalizeMarkers,
   readSliceManifest,
   removeNearestMarker,
+  SAFE_NAME_LENGTH,
   safeName,
   saveSliceSet,
+  sliceSetName,
   sliceIndexAt,
   slicesOf,
   trimRange,
@@ -118,6 +120,11 @@ export type SamplerState = {
   The name being typed for a save.
   */
   readonly saveName: string | undefined
+  /**
+  Whether `saveName` is still the name S suggested: the first key typed
+  replaces it rather than adding to it.
+  */
+  readonly saveNameSuggested: boolean
   readonly sets: readonly SliceSetEntry[]
   readonly selected: number
   readonly confirm: Confirm | undefined
@@ -458,6 +465,7 @@ export class Sampler {
     playing: undefined,
     message: undefined,
     saveName: undefined,
+    saveNameSuggested: false,
     sets: [],
     selected: 0,
     confirm: undefined,
@@ -870,18 +878,30 @@ export class Sampler {
   */
   typeName(
     text: string,
-    key: 'return' | 'escape' | 'backspace' | 'word' | 'clear' | undefined
+    key:
+      'return' | 'escape' | 'backspace' | 'word' | 'clear' | 'keep' | undefined
   ) {
-    const current = this.state.saveName
+    // → or End keeps the suggested name to type on after it.
+    if (key === 'keep') {
+      this.set({ saveNameSuggested: false })
+      return
+    }
+
+    const typedOver = this.state.saveNameSuggested
+    const current = typedOver ? '' : this.state.saveName
     if (current === undefined) {
       return
+    }
+
+    if (typedOver) {
+      this.set({ saveNameSuggested: false })
     }
 
     // Any other key is text.
     // eslint-disable-next-line @typescript-eslint/switch-exhaustiveness-check
     switch (key) {
       case 'return': {
-        this.save(current)
+        this.save(this.state.saveName ?? '')
         break
       }
 
@@ -891,7 +911,7 @@ export class Sampler {
       }
 
       case 'backspace': {
-        this.set({ saveName: current.slice(0, -1) })
+        this.set({ saveName: [...current].slice(0, -1).join('') })
         break
       }
 
@@ -913,7 +933,9 @@ export class Sampler {
           /[^\p{Letter}\p{Mark}\p{Number} \-_]/gv,
           ''
         )
-        this.set({ saveName: (current + typed).slice(0, 40) })
+        this.set({
+          saveName: [...(current + typed)].slice(0, SAFE_NAME_LENGTH).join(''),
+        })
       }
     }
   }
@@ -1156,7 +1178,10 @@ export class Sampler {
     }
 
     const now = this.options.now ?? (() => new Date())
-    this.set({ saveName: this.state.name ?? takeName(now()) })
+    this.set({
+      saveName: this.state.name ?? takeName(now()),
+      saveNameSuggested: true,
+    })
   }
 
   private switchKind(): void {
@@ -2220,22 +2245,47 @@ export class Sampler {
     })
   }
 
+  /**
+  The folder a save under `typed` would make or replace, as the prompt
+  shows it: the name made safe, with -2, -3 and so on past sets already
+  there, and whether it replaces the set that is open.
+  */
+  saveTarget(typed: string): { name: string; replaces: boolean } {
+    const wanted = this.wantedName(typed)
+    const replace = this.replacesOpenSet(wanted)
+    return {
+      name: sliceSetName(wanted, {
+        directory: this.options.directory,
+        replace,
+      }),
+      replaces: replace,
+    }
+  }
+
+  private wantedName(typed: string): string {
+    return typed.trim() === '' ? (this.state.name ?? 'sample') : typed.trim()
+  }
+
+  /**
+  Saving under the name of the set's own folder writes over it; any other
+  name, even one another set has, makes a new set.
+  */
+  private replacesOpenSet(wanted: string): boolean {
+    const { folder } = this.state
+    return (
+      folder !== undefined &&
+      path.dirname(folder) === this.options.directory &&
+      safeName(wanted) === path.basename(folder)
+    )
+  }
+
   private save(typed: string): void {
-    const {
-      take,
-      trim,
-      markers,
-      gain,
-      levelSlices,
-      name = 'sample',
-      folder,
-      kind,
-    } = this.state
+    const { take, trim, markers, gain, levelSlices, kind } = this.state
     if (!take) {
       return
     }
 
-    const wanted = typed.trim() === '' ? name : typed.trim()
+    const wanted = this.wantedName(typed)
     const notes =
       kind === 'instrument'
         ? this.slices().map((_, index) => this.noteOf(index)?.note)
@@ -2273,12 +2323,7 @@ export class Sampler {
         { data, sampleRate: take.sampleRate, trim, markers },
         {
           directory: this.options.directory,
-          // Saving under the name of the set's own folder writes over it;
-          // any other name, even one another set has, makes a new set.
-          replace:
-            folder !== undefined &&
-            path.dirname(folder) === this.options.directory &&
-            safeName(wanted) === path.basename(folder),
+          replace: this.replacesOpenSet(wanted),
           kind,
           notes,
           loops,

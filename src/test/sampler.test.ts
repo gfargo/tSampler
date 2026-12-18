@@ -518,14 +518,51 @@ test('S asks for a name and saves the slices where every app finds them', (t) =>
   t.is(fs.readdirSync(directory).length, 1)
   t.is(readSliceManifest(folder).slices.length, 4)
 
-  // Under another name it makes a new set.
+  // Under another name it makes a new set. → keeps the suggestion to type
+  // on after it; without it the first key replaces it.
   sampler.act('save')
+  sampler.typeName('', 'keep')
   sampler.typeName('-b', undefined)
   sampler.typeName('', 'return')
   t.deepEqual(fs.readdirSync(directory).toSorted(), [
     'drum-loop',
     'drum-loop-b',
   ])
+})
+
+test('the first key typed replaces the suggested name', (t) => {
+  const { sampler } = makeSampler()
+  sampler.setTake(take())
+  sampler.act('save')
+  t.true(sampler.getState().saveNameSuggested)
+  sampler.typeName('k', undefined)
+  t.is(sampler.getState().saveName, 'k')
+  t.false(sampler.getState().saveNameSuggested)
+  sampler.typeName('ick', undefined)
+  t.is(sampler.getState().saveName, 'kick')
+  sampler.typeName('', 'escape')
+  // Backspace on the suggestion takes it all, as on selected text.
+  sampler.act('save')
+  sampler.typeName('', 'backspace')
+  t.is(sampler.getState().saveName, '')
+})
+
+test('the save prompt shows the folder it will make, -2 and all', (t) => {
+  const { sampler, directory } = makeSampler()
+  sampler.setTake(take())
+  t.deepEqual(sampler.saveTarget('Kick'), { name: 'kick', replaces: false })
+  sampler.act('save')
+  sampler.typeName('Kick', undefined)
+  sampler.typeName('', 'return')
+  // The open set: saving under its name replaces it.
+  t.deepEqual(sampler.saveTarget('kick'), { name: 'kick', replaces: true })
+  const other = makeSampler({ directory }).sampler
+  other.setTake(take())
+  t.deepEqual(other.saveTarget('Kick'), { name: 'kick-2', replaces: false })
+  t.deepEqual(other.saveTarget('東京 ドラム'), {
+    name: '東京-ドラム',
+    replaces: false,
+  })
 })
 
 test('a name with accents keeps them, in lower case', (t) => {

@@ -803,6 +803,7 @@ const FOOTERS = {
   naming: [
     ['Enter', 'save', 0],
     ['Esc', 'cancel', 0],
+    ['→', 'keep and type on', 3],
     ['Ctrl+U', 'clear', 1],
     ['Ctrl+W', 'word', 2],
   ],
@@ -875,6 +876,8 @@ const typeKey = (sampler: Sampler, character: string, key: Key): void => {
     sampler.typeName('', 'return')
   } else if (key.backspace || key.delete) {
     sampler.typeName('', 'backspace')
+  } else if (key.rightArrow || key.end) {
+    sampler.typeName('', 'keep')
   } else if (character === 'u' && key.ctrl) {
     sampler.typeName('', 'clear')
   } else if (character === 'w' && key.ctrl) {
@@ -1064,10 +1067,19 @@ export default function App({
       )
     }
   } else {
+    const target = sampler.saveTarget(state.saveName)
     message = (
       <Text wrap="truncate">
-        Save as: <Text bold>{state.saveName}</Text>
+        Save as:{' '}
+        <Text bold inverse={state.saveNameSuggested}>
+          {state.saveName}
+        </Text>
         <Text inverse> </Text>
+        <Text dimColor>
+          {'  → '}
+          {target.name}
+          {target.replaces ? ' (replaces it)' : ''}
+        </Text>
       </Text>
     )
   }

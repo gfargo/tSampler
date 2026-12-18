@@ -67,9 +67,19 @@ test('S shows the name being typed', async (t) => {
   await delay(20)
   stdin.write('s')
   await delay(20)
+  t.regex(
+    strip(lastFrame()),
+    /Save as: take-20261214-2130 {3}→ take-20261214-2130/v
+  )
+  // → keeps the suggestion to type on after it.
+  stdin.write('\u{1B}[C')
+  await delay(20)
   stdin.write('x')
   await delay(20)
-  t.regex(strip(lastFrame()), /Save as: take-20261214-2130x/v)
+  t.regex(
+    strip(lastFrame()),
+    /Save as: take-20261214-2130x {3}→ take-20261214-2130x/v
+  )
   t.is(sampler.getState().saveName, 'take-20261214-2130x')
   unmount()
 })
@@ -265,7 +275,8 @@ test('keys typed in one go after S go into the name', async (t) => {
   await delay(20)
   stdin.write('sx')
   await delay(20)
-  t.is(sampler.getState().saveName, 'take-20261214-2130x')
+  // The first key replaced the suggested name.
+  t.is(sampler.getState().saveName, 'x')
   // X went into the name instead of removing a cut.
   t.is(sampler.slices().length, 3)
   unmount()
