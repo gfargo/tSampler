@@ -4,6 +4,7 @@ import path from 'node:path'
 import process from 'node:process'
 import { render } from 'ink'
 import { KITTY_KEYBOARD } from '@gfargo/tsoundkit/keys'
+import { runUntilExit } from '@gfargo/tsoundkit/terminal'
 import { commandProblem, isOnPath } from '@gfargo/tsoundkit/players'
 import {
   MAX_RECORD_SECONDS,
@@ -249,7 +250,9 @@ opened.screen = render(
     kittyKeyboard: KITTY_KEYBOARD,
   }
 )
-await opened.screen.waitUntilExit()
-await sampler.close()
-output.close()
-process.exit(0)
+// However it ends (Ctrl+C, a signal, a closed window, an error), the
+// recorder is stopped and the sound closed before the process exits.
+await runUntilExit(opened.screen, async () => {
+  await sampler.close()
+  output.close()
+})

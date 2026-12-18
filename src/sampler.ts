@@ -455,6 +455,10 @@ export class Sampler {
   */
   private future: Snapshot[] = []
   private recording: Recording | undefined
+  /**
+  The recorder on its way up, so closing can wait for it and stop it.
+  */
+  private starting: Promise<StartedRecording> | undefined
   private live = { peak: 0, seconds: 0 }
   private levels: { values: number[]; seconds: number; dropped: number } = {
     values: [],
@@ -782,12 +786,19 @@ export class Sampler {
   }
 
   /**
-  Stop recording and sound.
+  Stop recording and sound. A recorder still starting is waited for and
+  stopped too, so none is left running however tSampler ends.
   */
   async close(): Promise<void> {
     this.closed = true
     this.options.player.stop()
-    await this.recording?.stop()
+    const started = await this.starting?.catch(() => undefined)
+    // Each is safe to stop again: it gives back the same stop.
+    await Promise.all(
+      [this.recording, started?.recording].map(async (recording) =>
+        recording?.stop()
+      )
+    )
   }
 
   private chop(action: Action): void {
@@ -1169,7 +1180,7 @@ export class Sampler {
     })
     let started: StartedRecording
     try {
-      started = await this.options.startRecording({
+      this.starting = this.options.startRecording({
         onLevel: (peak, seconds) => {
           if (peak > 0) {
             this.heard = true
@@ -1197,7 +1208,9 @@ export class Sampler {
           }
         },
       })
+      started = await this.starting
     } catch (error) {
+      this.starting = undefined
       this.set({
         recording: undefined,
         message: `Couldn't record: ${(error as Error).message}`,
@@ -1252,6 +1265,7 @@ export class Sampler {
     })
     const data = await recording.stop()
     this.recording = undefined
+    this.starting = undefined
     const take = { data, sampleRate: recording.sampleRate }
     const trim = trimRange(data, { sampleRate: take.sampleRate })
     const notes: string[] = []

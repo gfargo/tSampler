@@ -45,7 +45,7 @@ tsampler list           # list the saved sets
 
 ### Recording
 
-Press `Enter` to start recording and `Enter` again to stop. The meter shows the level as you go and holds the loudest point, and tells you if the take clipped. If nothing at all has come in after two seconds, it says so while you record, so you can stop and check the mic. A take is at most ten minutes, or what you set with `--max`.
+Press `Enter` to start recording and `Enter` again to stop. The meter shows the level as you go and holds the loudest point, and tells you if the take clipped. If nothing at all has come in after two seconds, it says so while you record, so you can stop and check the mic. A take is at most ten minutes, or what you set with `--max`. However tSampler ends, by `Ctrl+C`, a closed window or a `kill`, it stops the recorder and puts the terminal back as it was.
 
 ![The Record screen while a take comes in](media/tsampler-recording.png)
 

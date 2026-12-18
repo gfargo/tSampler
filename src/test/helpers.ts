@@ -118,6 +118,8 @@ export class FakeRecorder {
     }
 
     let end: RecordingEnd | undefined = this.endAtStart
+    // Safe to call more than once, as tSoundKit's is: one stop.
+    let stopping: Promise<Float32Array> | undefined
     const recording: Recording = {
       recorder: 'fake',
       sampleRate: RATE,
@@ -131,9 +133,12 @@ export class FakeRecorder {
         return end
       },
       stop: async () => {
-        this.stopped++
-        end ??= { kind: 'stopped' }
-        return data
+        stopping ??= (async () => {
+          this.stopped++
+          end ??= { kind: 'stopped' }
+          return data
+        })()
+        return stopping
       },
     }
     if (end !== undefined) {

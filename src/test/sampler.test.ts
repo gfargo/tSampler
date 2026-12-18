@@ -1030,6 +1030,26 @@ test('quitting while the recorder starts doesn’t leave it running', async (t) 
   t.not(sampler.getState().recording?.status, 'recording')
 })
 
+test('close waits for a recorder still starting, and stops it', async (t) => {
+  const { sampler, recorder } = makeSampler()
+  sampler.act('record')
+  t.is(sampler.getState().recording?.status, 'starting')
+  // As on a signal: no key, just close, and the recorder must be down by
+  // the time close is done.
+  await sampler.close()
+  t.is(recorder.started, 1)
+  t.true(recorder.stopped >= 1)
+})
+
+test('close stops a recording under way', async (t) => {
+  const { sampler, recorder } = makeSampler()
+  sampler.act('record')
+  await delay()
+  t.is(sampler.getState().recording?.status, 'recording')
+  await sampler.close()
+  t.is(recorder.stopped, 1)
+})
+
 test('a recording that ends as it starts still opens its take', async (t) => {
   const { sampler } = makeSampler({
     recorder: new FakeRecorder(hits([0.5, 1]), [], { kind: 'full' }),
