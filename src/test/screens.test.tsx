@@ -137,6 +137,8 @@ test('a take in one slice says how to cut it', async (t) => {
   t.notRegex(strip(lastFrame()), /Press T|cuts at/v)
   stdin.write('\\')
   await delay(20)
+  stdin.write('\\')
+  await delay(200)
   stdin.write('\u{1B}[C')
   await delay(20)
   t.regex(strip(lastFrame()), /Press T to cut/v)

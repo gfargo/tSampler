@@ -1,4 +1,4 @@
-import { useApp, useInput, useWindowSize } from 'ink'
+import { type Key, useApp, useInput, useWindowSize } from 'ink'
 import React, {
   useEffect,
   useMemo,
@@ -14,7 +14,7 @@ import {
   type Range,
   type SliceSetEntry,
 } from '@gfargo/tsoundkit/slices'
-import { CannotSuspendError, suspendToShell } from '@gfargo/tsoundkit/terminal'
+import { suspendToShell } from '@gfargo/tsoundkit/terminal'
 import {
   isTooSmall,
   TooSmallScreen,
@@ -784,6 +784,25 @@ export const footerText = (
   return text(hints)
 }
 
+/**
+A key typed while a save asks for the name.
+*/
+const typeKey = (sampler: Sampler, character: string, key: Key): void => {
+  if ((character === 'c' && key.ctrl) || key.escape) {
+    sampler.typeName('', 'escape')
+  } else if (key.return) {
+    sampler.typeName('', 'return')
+  } else if (key.backspace || key.delete) {
+    sampler.typeName('', 'backspace')
+  } else if (character === 'u' && key.ctrl) {
+    sampler.typeName('', 'clear')
+  } else if (character === 'w' && key.ctrl) {
+    sampler.typeName('', 'word')
+  } else if (!key.ctrl && !key.meta) {
+    sampler.typeName(character, undefined)
+  }
+}
+
 export default function App({
   sampler,
   outputName,
@@ -821,71 +840,62 @@ export default function App({
   const [helpPage, setHelpPage] = useState(0)
 
   const tooSmall = isTooSmall({ columns, rows }, MINIMUM)
+  /**
+  One key: typed into the name, turning the help's pages, Ctrl+Z, or what
+  it means to the sampler. Returns whether the sampler was given an action.
+  */
+  const handleKey = (character: string, characterKey: Key): boolean => {
+    // Behind the too-small screen only Ctrl+C, Ctrl+Z and Esc act.
+    if (tooSmall && !tooSmallAllows(character, characterKey)) {
+      return false
+    }
+
+    if (sampler.getState().saveName !== undefined) {
+      if (characterKey.eventType !== 'release') {
+        typeKey(sampler, character, characterKey)
+      }
+
+      return false
+    }
+
+    // While the help is open its page keys turn its pages, and nothing
+    // behind it acts on them.
+    if (sampler.getState().showHelp && helpOwnsKey(characterKey, helpPages)) {
+      const step = helpPageStep(characterKey)
+      setHelpPage((page) => turnHelpPage(page, step, helpPages))
+      return false
+    }
+
+    if (character === 'z' && characterKey.ctrl) {
+      if (characterKey.eventType !== 'release') {
+        sampler.suspend(async () => suspendToShell(suspendTerminal))
+      }
+
+      return false
+    }
+
+    const action = actionFor(character, characterKey, sampler.getState().screen)
+    if (action === undefined) {
+      return false
+    }
+
+    if (action === 'help') {
+      // The help opens on its first page.
+      setHelpPage(0)
+    }
+
+    sampler.act(action, characterKey.eventType)
+    return true
+  }
+
   useInput((input, key) => {
     setShowNotice(false)
     // Several keys can come at once (a paste, or fast typing), and S among
     // them starts the name: the keys after it are the name.
     for (const [character, characterKey] of splitKeys(input, key)) {
-      // Behind the too-small screen only Ctrl+C, Ctrl+Z and Esc act.
-      if (tooSmall && !tooSmallAllows(character, characterKey)) {
-        continue
-      }
-
-      if (sampler.getState().saveName !== undefined) {
-        if (characterKey.eventType === 'release') {
-          continue
-        }
-
-        if (character === 'c' && characterKey.ctrl) {
-          sampler.typeName('', 'escape')
-        } else if (characterKey.return) {
-          sampler.typeName('', 'return')
-        } else if (characterKey.escape) {
-          sampler.typeName('', 'escape')
-        } else if (characterKey.backspace || characterKey.delete) {
-          sampler.typeName('', 'backspace')
-        } else if (character === 'u' && characterKey.ctrl) {
-          sampler.typeName('', 'clear')
-        } else if (character === 'w' && characterKey.ctrl) {
-          sampler.typeName('', 'word')
-        } else if (!characterKey.ctrl && !characterKey.meta) {
-          sampler.typeName(character, undefined)
-        }
-
-        continue
-      }
-
-      // While the help is open its page keys turn its pages, and nothing
-      // behind it acts on them.
-      if (sampler.getState().showHelp && helpOwnsKey(characterKey, helpPages)) {
-        const step = helpPageStep(characterKey)
-        setHelpPage((page) => turnHelpPage(page, step, helpPages))
-        continue
-      }
-
-      if (character === 'z' && characterKey.ctrl) {
-        suspendToShell(suspendTerminal).catch((error: unknown) => {
-          console.error(
-            error instanceof CannotSuspendError
-              ? `${error.message}: this terminal has no job control`
-              : String(error)
-          )
-        })
-        continue
-      }
-
-      const action = actionFor(
-        character,
-        characterKey,
-        sampler.getState().screen
-      )
-      if (action === 'help') {
-        // The help opens on its first page.
-        setHelpPage(0)
-      }
-
-      if (action !== undefined) {
-        sampler.act(action)
+      if (!handleKey(character, characterKey)) {
+        // Any other key takes back a press-again question.
+        sampler.hear(characterKey.eventType)
       }
     }
   })

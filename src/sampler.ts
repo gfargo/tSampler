@@ -29,6 +29,12 @@ import {
   type SliceSetEntry,
 } from '@gfargo/tsoundkit/slices'
 import { writeFileAtomic } from '@gfargo/tsoundkit/autosave'
+import {
+  ConfirmTwice,
+  type ConfirmTwiceOptions,
+} from '@gfargo/tsoundkit/confirm'
+import type { KeyEventType } from '@gfargo/tsoundkit/key-tracker'
+import { CannotSuspendError } from '@gfargo/tsoundkit/terminal'
 import { encodeWav, resample } from '@gfargo/tsoundkit/wav'
 import type { Playing, PlayOptions } from './audio/player.js'
 import { findLoop, loopIn, minLoopFrames, withLoop } from './loop.js'
@@ -61,9 +67,10 @@ export type RecordingState = {
 
 /**
 A question waiting for the same key again: going on would lose slices that
-haven't been saved.
+haven't been saved, or clear every marker. It lapses after a few seconds or
+on any other key (tSoundKit's ConfirmTwice).
 */
-export type Confirm = 'record' | 'open' | 'quit'
+export type Confirm = 'record' | 'open' | 'quit' | 'clear'
 
 export type SamplerState = {
   readonly screen: Screen
@@ -183,6 +190,10 @@ export type SamplerOptions = {
   `process.platform`).
   */
   platform?: NodeJS.Platform
+  /**
+  For tests: the clock and timers of the press-again questions.
+  */
+  confirm?: ConfirmTwiceOptions
 }
 
 type Snapshot = Pick<
@@ -491,8 +502,21 @@ export class Sampler {
   */
   private heard = false
 
+  private readonly confirmTwice: ConfirmTwice
+
   constructor(private readonly options: SamplerOptions) {
     this.state = { ...this.state, sets: this.readSets() }
+    this.confirmTwice = new ConfirmTwice({
+      ...options.confirm,
+      onCancel: ({ message }) => {
+        // Take the question down, unless something else has been said since.
+        this.set({
+          confirm: undefined,
+          message:
+            this.state.message === message ? undefined : this.state.message,
+        })
+      },
+    })
   }
 
   subscribe = (listener: () => void): (() => void) => {
@@ -640,15 +664,42 @@ export class Sampler {
   }
 
   /**
-  Ask for a key's meaning. Unknown actions are ignored.
+  Ctrl+Z: hand the terminal back to the shell with `suspend`, except while
+  recording, when the recorder would go on without tSampler reading it.
   */
-  act(action: Action): void {
-    const { confirm } = this.state
-    // A question holds only for the very next key.
-    if (confirm !== undefined) {
-      this.set({ confirm: undefined })
+  suspend(suspend: () => Promise<void>): void {
+    if (this.state.recording !== undefined) {
+      this.set({
+        message: 'Recording: Enter stops it before Ctrl+Z suspends',
+      })
+      return
     }
 
+    suspend().catch((error: unknown) => {
+      this.set({
+        message:
+          error instanceof CannotSuspendError
+            ? `${error.message}: this terminal has no job control`
+            : `Couldn't suspend: ${String(error)}`,
+      })
+    })
+  }
+
+  /**
+  Hear a key that means nothing here, or its release: any key but the one a
+  question waits for takes the question back.
+  */
+  hear(type?: KeyEventType): void {
+    this.confirmTwice.key(undefined, type)
+  }
+
+  /**
+  Ask for a key's meaning. Unknown actions are ignored. `type` is the key's
+  event type, where the terminal gives one, so a held key never answers a
+  question.
+  */
+  act(action: Action, type?: KeyEventType): void {
+    this.confirmTwice.key(QUESTIONS.has(action) ? action : undefined, type)
     if (this.state.message !== undefined) {
       this.set({ message: undefined })
     }
@@ -678,12 +729,12 @@ export class Sampler {
     // eslint-disable-next-line @typescript-eslint/switch-exhaustiveness-check
     switch (action) {
       case 'record': {
-        void this.record(confirm === 'record')
+        void this.record(type)
         break
       }
 
       case 'quit': {
-        this.quit(confirm === 'quit')
+        this.quit(type)
         break
       }
 
@@ -711,7 +762,7 @@ export class Sampler {
       }
 
       case 'open': {
-        this.showSets(confirm === 'open')
+        this.showSets(type)
         break
       }
 
@@ -727,8 +778,32 @@ export class Sampler {
       }
 
       default: {
-        this.chop(action)
+        this.chop(action, type)
       }
+    }
+  }
+
+  /**
+  Ask `question` with `message`, and run `action` when the same key comes
+  again within a few seconds.
+  */
+  private ask(
+    question: Confirm,
+    message: string,
+    action: () => void,
+    type: KeyEventType | undefined
+  ): void {
+    const result = this.confirmTwice.ask(
+      question,
+      message,
+      () => {
+        this.set({ confirm: undefined })
+        action()
+      },
+      type
+    )
+    if (result === 'asked') {
+      this.set({ confirm: question, message })
     }
   }
 
@@ -791,6 +866,7 @@ export class Sampler {
   */
   async close(): Promise<void> {
     this.closed = true
+    this.confirmTwice.dispose()
     this.options.player.stop()
     const started = await this.starting?.catch(() => undefined)
     // Each is safe to stop again: it gives back the same stop.
@@ -801,7 +877,7 @@ export class Sampler {
     )
   }
 
-  private chop(action: Action): void {
+  private chop(action: Action, type?: KeyEventType): void {
     const { take } = this.state
     if (!take) {
       if (this.state.screen === 'chop' || isChopAction(action)) {
@@ -911,7 +987,7 @@ export class Sampler {
       }
 
       case 'clear': {
-        this.clearMarkers()
+        this.clearMarkers(type)
         break
       }
 
@@ -976,13 +1052,24 @@ export class Sampler {
     }
   }
 
-  private clearMarkers(): void {
-    if (this.state.markers.length === 0) {
+  private clearMarkers(type?: KeyEventType): void {
+    const count = this.state.markers.length
+    if (count === 0) {
       this.set({ message: 'No markers to clear' })
       return
     }
 
-    this.change({ markers: [] }, 'Cleared every marker: one slice')
+    this.ask(
+      'clear',
+      String.raw`Press \ again to clear ${count === 1 ? 'the marker' : `all ${count} markers`}`,
+      () => {
+        this.change(
+          { markers: [] },
+          'Cleared every marker: one slice. Backspace takes it back'
+        )
+      },
+      type
+    )
   }
 
   private stepSensitivity(direction: 1 | -1): void {
@@ -1135,7 +1222,7 @@ export class Sampler {
     this.sliceLevels = new Map()
   }
 
-  private async record(confirmed: boolean): Promise<void> {
+  private async record(type?: KeyEventType, confirmed = false): Promise<void> {
     const { recording } = this.state
     if (recording?.status === 'recording') {
       await this.stopRecording()
@@ -1155,10 +1242,14 @@ export class Sampler {
     }
 
     if (!confirmed && this.state.dirty) {
-      this.set({
-        confirm: 'record',
-        message: 'Not saved. Enter again records over it, S saves',
-      })
+      this.ask(
+        'record',
+        'Not saved. Enter again records over it, S saves',
+        () => {
+          void this.record(undefined, true)
+        },
+        type
+      )
       return
     }
 
@@ -1309,20 +1400,21 @@ export class Sampler {
     this.set({ recording: undefined, message: notes.join('; ') })
   }
 
-  private quit(confirmed: boolean): void {
-    if (!confirmed && this.state.recording !== undefined) {
-      this.set({
-        confirm: 'quit',
-        message: 'Still recording. Ctrl+C again quits without the take',
-      })
-      return
-    }
-
-    if (!confirmed && this.state.dirty) {
-      this.set({
-        confirm: 'quit',
-        message: 'Not saved. Ctrl+C again quits, S saves',
-      })
+  private quit(type?: KeyEventType, confirmed = false): void {
+    if (
+      !confirmed &&
+      (this.state.recording !== undefined || this.state.dirty)
+    ) {
+      this.ask(
+        'quit',
+        this.state.recording === undefined
+          ? 'Not saved. Ctrl+C again quits, S saves'
+          : 'Still recording. Ctrl+C again quits without the take',
+        () => {
+          this.quit(undefined, true)
+        },
+        type
+      )
       return
     }
 
@@ -1341,7 +1433,7 @@ export class Sampler {
     return listSliceSets(this.options.directory)
   }
 
-  private showSets(confirmed: boolean): void {
+  private showSets(type?: KeyEventType, confirmed = false): void {
     const sets = this.readSets()
     if (sets.length === 0) {
       this.set({
@@ -1352,10 +1444,14 @@ export class Sampler {
     }
 
     if (!confirmed && this.state.dirty) {
-      this.set({
-        confirm: 'open',
-        message: 'Not saved. L again loads another set, S saves',
-      })
+      this.ask(
+        'open',
+        'Not saved. L again loads another set, S saves',
+        () => {
+          this.showSets(undefined, true)
+        },
+        type
+      )
       return
     }
 
@@ -2160,6 +2256,11 @@ const remember = (stack: Snapshot[], snapshot: Snapshot): void => {
     stack.shift()
   }
 }
+
+/**
+The keys that ask before they act, each its own question.
+*/
+const QUESTIONS = new Set<Action>(['record', 'open', 'quit', 'clear'])
 
 const NOT_CHOP = new Set<Action>([
   'record',

@@ -153,6 +153,32 @@ export class FakeRecorder {
 export const temporaryDirectory = () =>
   fs.mkdtempSync(path.join(os.tmpdir(), 'tsampler-'))
 
+/**
+Press-again questions for tests: each press comes a second after the last,
+so two presses in a row are two presses and not auto-repeat, and the short
+wait that tells them apart is over at once. The question's own few seconds
+are real, and don't hold the tests up.
+*/
+export const quickConfirm = (): NonNullable<SamplerOptions['confirm']> => {
+  let clock = 0
+  return {
+    now() {
+      clock += 1000
+      return clock
+    },
+    setTimer(callback, ms) {
+      const timer = setTimeout(callback, ms)
+      timer.unref()
+      if (ms < 1000) {
+        clearTimeout(timer)
+        callback()
+      }
+
+      return timer
+    },
+  }
+}
+
 export const makeSampler = (
   options: Partial<SamplerOptions> & { recorder?: FakeRecorder } = {}
 ) => {
@@ -168,6 +194,7 @@ export const makeSampler = (
     onQuit() {
       quits++
     },
+    confirm: quickConfirm(),
     ...options,
   })
   sampler.setColumns(80)

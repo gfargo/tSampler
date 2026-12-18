@@ -72,7 +72,7 @@ A new take opens as one slice. Cut it up with `T` (at every hit), `E` (into equa
 | `T`                    | Cut at every hit                                            |
 | `,` `.`                | Fewer or more hits (after `T`)                              |
 | `E`                    | Cut into 4 equal slices; again for 8, 16 and 2              |
-| `\`                    | Clear every cut                                             |
+| `\`                    | Clear every cut (press twice; `Backspace` takes it back)    |
 | `I` / `O`              | Start or end the take at the cursor                         |
 | `Z` / `Shift+Z`        | Trim the silence at both ends / keep the whole take         |
 | `N`                    | Make it louder, up to just under full scale; again to undo  |
@@ -91,7 +91,7 @@ A new take opens as one slice. Cut it up with `T` (at every hit), `E` (into equa
 | `↑` `↓`, `PgUp` `PgDn` | Turn the help's pages while it is open                      |
 | `Ctrl+Z` / `Ctrl+C`    | Suspend / quit                                              |
 
-If you try to record, load or quit with slices you haven't saved, or quit while recording, tSampler asks first: press the same key again to go on, or `S` to save. While a take is coming in, only `Enter` (to stop), `Esc`, `?` (or `/`) and `Ctrl+C` do anything. While the help is open, keys behind it wait until it closes, except `Enter`, which still stops a recording.
+If you try to record, load or quit with slices you haven't saved, or quit while recording, tSampler asks first: press the same key again within a few seconds to go on, or `S` to save. Any other key, or the wait, takes the question back, and holding a key down never answers it. `\` asks the same way before it clears every cut. While a take is coming in, only `Enter` (to stop), `Esc`, `?` (or `/`) and `Ctrl+C` do anything. While the help is open, keys behind it wait until it closes, except `Enter`, which still stops a recording.
 
 ### Hits and instruments
 
