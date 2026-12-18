@@ -127,19 +127,7 @@ const OWN_KEYS: Record<string, ActionKeys> = {
 }
 
 test('the keys differ from the shared list only where tSoundKit knows why', (t) => {
-  // TSoundKit 0.21 still lists sampleSets as missing here; ` now loads a set.
-  const differences = unexpectedKeyDifferences(
-    'tsampler',
-    SHARED,
-    OWN_KEYS
-  ).filter(
-    ({ status, difference }) =>
-      !(
-        status === 'gone' &&
-        difference.kind === 'missing' &&
-        difference.action === 'sampleSets'
-      )
-  )
+  const differences = unexpectedKeyDifferences('tsampler', SHARED, OWN_KEYS)
   t.deepEqual(
     differences.map(
       ({ status, difference }) =>
