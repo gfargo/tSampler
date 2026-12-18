@@ -22,11 +22,30 @@ export type Output = {
   readonly name: string
   readonly player: SlicePlayer
   /**
+  True when the sound reaches tFx even with no player of its own, as
+  `--output none` with fx on.
+  */
+  readonly sends?: boolean
+  /**
   Seconds between asking for a sound and hearing it.
   */
   readonly latency: number
   close(): void
 }
+
+/**
+Whether the sampler should play: through a stream, or into tFx alone.
+*/
+export const playsSound = (output: Output): boolean =>
+  output.kind === 'stream' || output.sends === true
+
+/**
+What the header names as the sound: the player, or "none → tFx".
+*/
+export const soundLabel = (output: Output): string =>
+  output.kind === 'stream' || output.sends !== true
+    ? output.name
+    : `${output.name} → tFx`
 
 export const silentOutput = (sampleRate = SAMPLE_RATE): Output => ({
   kind: 'silent',
@@ -62,6 +81,7 @@ const silentSendOutput = (): Output => {
     kind: 'silent',
     name: 'none',
     player,
+    sends: true,
     latency: 0,
     close() {
       send.close()

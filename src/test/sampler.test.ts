@@ -17,6 +17,7 @@ import {
   takeName,
   type Action,
 } from '../sampler.js'
+import { openOutput, playsSound, soundLabel } from '../audio/output.js'
 import { delay, FakeRecorder, hits, makeSampler, RATE } from './helpers.js'
 
 /**
@@ -1126,4 +1127,44 @@ test('keys on a very short take do nothing harmful', (t) => {
     t.true(cursor >= 0 && cursor < data.length, action)
     t.true(view.start >= 0 && view.end <= data.length, action)
   }
+})
+
+test('--output none with fx plays the slice through the stream to tFx', async (t) => {
+  const { output } = await openOutput({ prefer: 'none' })
+  t.true(playsSound(output))
+  t.is(soundLabel(output), 'none → tFx')
+  // The stream pulls the player through the FxSend; watch what it renders.
+  const { player } = output
+  const render = player.render.bind(player)
+  let peak = 0
+  player.render = (frames) => {
+    const block = render(frames)
+    for (const value of block) {
+      peak = Math.max(peak, Math.abs(value))
+    }
+
+    return block
+  }
+
+  const { sampler } = makeSampler({ player, soundOn: playsSound(output) })
+  sampler.setTake(take())
+  sampler.act('slice1')
+  t.not(sampler.getState().message, 'Sound is off: see tsampler --help')
+  await delay(250)
+  output.close()
+  t.true(peak > 0)
+})
+
+test('--output none --no-fx stays off', async (t) => {
+  const { output } = await openOutput({ prefer: 'none', fx: false })
+  t.false(playsSound(output))
+  t.is(soundLabel(output), 'none')
+  const { sampler } = makeSampler({
+    player: output.player,
+    soundOn: playsSound(output),
+  })
+  sampler.setTake(take())
+  sampler.act('slice1')
+  t.is(sampler.getState().message, 'Sound is off: see tsampler --help')
+  output.close()
 })

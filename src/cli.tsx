@@ -22,7 +22,7 @@ import {
 } from '@gfargo/tsoundkit/slices'
 import meow from 'meow'
 import React from 'react'
-import { APP_NAME, openOutput } from './audio/output.js'
+import { APP_NAME, openOutput, playsSound, soundLabel } from './audio/output.js'
 import { FLAGS } from './flags.js'
 import { Sampler } from './sampler.js'
 import App from './ui/app.js'
@@ -191,7 +191,7 @@ if (soundProblem !== undefined) {
 const opened: { screen?: ReturnType<typeof render> } = {}
 const sampler = new Sampler({
   player: output.player,
-  soundOn: output.kind === 'stream',
+  soundOn: playsSound(output),
   directory,
   async startRecording({ onLevel, onEnd }) {
     return startRecording({
@@ -238,8 +238,8 @@ if (process.stdin.isTTY) {
 opened.screen = render(
   <App
     sampler={sampler}
-    outputName={output.name}
-    soundOn={output.kind === 'stream'}
+    outputName={soundLabel(output)}
+    soundOn={playsSound(output)}
     directory={directory}
     notice={notices.length > 0 ? notices.join(' ') : undefined}
   />,
