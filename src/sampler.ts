@@ -490,6 +490,11 @@ export class Sampler {
   private readonly listeners = new Set<() => void>()
   private history: Snapshot[] = []
   /**
+  The cuts, trim and levels as last saved or opened, so taking back to
+  them reads as saved again.
+  */
+  private saved: Snapshot | undefined
+  /**
   Changes Backspace took back, the last one last, for Ctrl+Y.
   */
   private future: Snapshot[] = []
@@ -1262,9 +1267,13 @@ export class Sampler {
 
   private restore(snapshot: Snapshot, message: string): void {
     const lastFrame = Math.max(0, this.takeLength() - 1)
+    const { saved } = this
     this.set({
       ...snapshot,
-      dirty: true,
+      // Back to just what was saved is saved again.
+      dirty:
+        saved === undefined ||
+        SNAPSHOT_KEYS.some((key) => snapshot[key] !== saved[key]),
       cursor: clamp(this.state.cursor, 0, lastFrame),
       message,
     })
@@ -1315,6 +1324,7 @@ export class Sampler {
       saveName: undefined,
       cutAtHits: false,
     })
+    this.saved = dirty ? undefined : this.snapshot()
   }
 
   /**
@@ -2396,18 +2406,11 @@ export class Sampler {
         }
       }
 
-      if (gain !== 1) {
-        // The saved take is the louder one from now on.
-        this.state = { ...this.state, take: { ...take, data } }
-        this.forgetTakeWork()
-        this.history = []
-        this.future = []
-      }
-
+      // The take stays as recorded, at its gain, so Backspace and N go on
+      // working; saving again writes the same louder take.
       this.set({
         saveName: undefined,
         saving: false,
-        gain: 1,
         name: saved.name,
         folder: saved.folder,
         dirty: false,
@@ -2417,6 +2420,7 @@ export class Sampler {
             ? this.savedMessage(saved.manifest.slices, saved.folder)
             : `${this.savedMessage(saved.manifest.slices, saved.folder)}; ${clipped} ${clipped === 1 ? 'sample' : 'samples'} clipped`,
       })
+      this.saved = this.snapshot()
     } catch (error) {
       this.set({
         saveName: undefined,
@@ -2488,6 +2492,16 @@ const remember = (stack: Snapshot[], snapshot: Snapshot): void => {
 The keys that ask before they act, each its own question.
 */
 const QUESTIONS = new Set<Action>(['record', 'open', 'quit', 'clear'])
+
+const SNAPSHOT_KEYS = [
+  'trim',
+  'markers',
+  'gain',
+  'levelSlices',
+  'kind',
+  'noteOverrides',
+  'loops',
+] as const satisfies ReadonlyArray<keyof Snapshot>
 
 const NOT_CHOP = new Set<Action>([
   'record',

@@ -205,7 +205,7 @@ test('Ctrl+Y brings back a trim, a level and a kind too', (t) => {
   t.is(kind, 'instrument')
 })
 
-test('a new take, or saving a louder one, forgets what was taken back', (t) => {
+test('a new take forgets what was taken back', (t) => {
   const { sampler } = makeSampler()
   sampler.setTake(take())
   sampler.act('detect')
@@ -213,14 +213,43 @@ test('a new take, or saving a louder one, forgets what was taken back', (t) => {
   sampler.setTake(take())
   sampler.act('bringBack')
   t.is(sampler.getState().message, 'Nothing to bring back')
+})
 
+test('saving, louder or not, keeps what can be taken back', (t) => {
+  const { sampler } = makeSampler()
+  sampler.setTake(take())
   sampler.act('normalize')
   sampler.act('detect')
-  sampler.act('takeBack')
   sampler.act('save')
   sampler.typeName('', 'return')
+  t.false(sampler.getState().dirty)
+  // Backspace still takes back the cut and the level made before saving.
+  sampler.act('takeBack')
+  t.is(sampler.slices().length, 1)
+  t.true(sampler.getState().dirty)
+  sampler.act('takeBack')
+  t.is(sampler.getState().gain, 1)
+  // Back to just what was saved is saved again.
   sampler.act('bringBack')
-  t.is(sampler.getState().message, 'Nothing to bring back')
+  sampler.act('bringBack')
+  t.is(sampler.slices().length, 3)
+  t.false(sampler.getState().dirty)
+})
+
+test('taking back to an opened set reads as saved', (t) => {
+  const { sampler, directory } = makeSampler()
+  sampler.setTake(take())
+  sampler.act('detect')
+  sampler.act('save')
+  sampler.typeName('', 'return')
+  const other = makeSampler({ directory }).sampler
+  other.act('open')
+  other.act('choose')
+  t.false(other.getState().dirty)
+  other.act('even')
+  t.true(other.getState().dirty)
+  other.act('takeBack')
+  t.false(other.getState().dirty)
 })
 
 test('a marker outside the trim is refused', (t) => {
@@ -652,6 +681,9 @@ test('a louder take is saved louder', (t) => {
   }
 
   t.true(peak > 0.85 && peak < 0.9, String(peak))
+  // The take stays as recorded, at its gain, so N still puts it back.
+  t.not(sampler.getState().gain, 1)
+  sampler.act('normalize')
   t.is(sampler.getState().gain, 1)
 })
 
