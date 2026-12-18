@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.7.0](https://github.com/gfargo/tSampler/compare/v0.6.0...v0.7.0) (2026-12-18)
+
+
+### 🌟 New Features
+
+* review pass: shared tSoundKit 0.23 pieces, silent take stays on Record, Unicode set names with the final name in the save prompt, light theme ([cf41c72](https://github.com/gfargo/tSampler/commit/cf41c72f46f6a1f44eba365b3e23d3228a4976e7))
+
+
+### 🐞 Bug Fixes
+
+* let --output none play into tFx instead of refusing every play ([#40](https://github.com/gfargo/tSampler/issues/40)) ([699c7ee](https://github.com/gfargo/tSampler/commit/699c7ee0d9856c5b27c6c0eecbc69b12b5858022))
+* signals stop the recorder and restore the terminal; saving keeps undo; Load list keys stay on the list; Enter stops a recording with help open ([cf41c72](https://github.com/gfargo/tSampler/commit/cf41c72f46f6a1f44eba365b3e23d3228a4976e7))
+
 ## [0.6.0](https://github.com/gfargo/tSampler/compare/v0.5.0...v0.6.0) (2026-12-18)
 
 
