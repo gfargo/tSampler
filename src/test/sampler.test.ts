@@ -530,6 +530,36 @@ test('S asks for a name and saves the slices where every app finds them', (t) =>
   ])
 })
 
+test('a save says Saving… first, holds keys until done, and finishes on close', async (t) => {
+  const later: Array<() => void> = []
+  const { sampler, directory } = makeSampler({
+    defer(run) {
+      later.push(run)
+    },
+  })
+  sampler.setTake(take())
+  sampler.act('detect')
+  sampler.act('save')
+  sampler.typeName('', 'return')
+  t.true(sampler.getState().saving)
+  t.is(sampler.getState().message, 'Saving…')
+  t.deepEqual(fs.readdirSync(directory), [])
+  // Keys wait.
+  sampler.act('clear')
+  t.is(sampler.slices().length, 3)
+  later[0]!()
+  t.false(sampler.getState().saving)
+  t.regex(sampler.getState().message!, /^Saved 3 slices/v)
+  // A save still waiting when tSampler closes is finished first.
+  sampler.act('even')
+  sampler.act('save')
+  sampler.typeName('', 'return')
+  await sampler.close()
+  t.false(sampler.getState().dirty)
+  later[1]!()
+  t.is(fs.readdirSync(directory).length, 1)
+})
+
 test('the first key typed replaces the suggested name', (t) => {
   const { sampler } = makeSampler()
   sampler.setTake(take())

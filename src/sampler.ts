@@ -125,6 +125,10 @@ export type SamplerState = {
   replaces it rather than adding to it.
   */
   readonly saveNameSuggested: boolean
+  /**
+  A save is under way: keys wait until it is done.
+  */
+  readonly saving: boolean
   readonly sets: readonly SliceSetEntry[]
   readonly selected: number
   readonly confirm: Confirm | undefined
@@ -208,7 +212,18 @@ export type SamplerOptions = {
   For tests: the clock and timers of the press-again questions.
   */
   confirm?: ConfirmTwiceOptions
+  /**
+  Run a save a moment later, once "Saving…" is on the screen: a long take
+  takes a while to write. For tests, run it at once.
+  */
+  defer?: (run: () => void) => void
 }
+
+/**
+How long a save waits for "Saving…" to be drawn, in ms: a little over one
+of Ink's frames.
+*/
+export const SAVE_PAINT_MS = 50
 
 type Snapshot = Pick<
   SamplerState,
@@ -466,6 +481,7 @@ export class Sampler {
     message: undefined,
     saveName: undefined,
     saveNameSuggested: false,
+    saving: false,
     sets: [],
     selected: 0,
     confirm: undefined,
@@ -488,6 +504,10 @@ export class Sampler {
   opens it anyway.
   */
   private quietTake: Take | undefined
+  /**
+  A save waiting for "Saving…" to be drawn, so closing can finish it.
+  */
+  private pendingSave: (() => void) | undefined
   /**
   The recorder on its way up, so closing can wait for it and stop it.
   */
@@ -727,6 +747,10 @@ export class Sampler {
   question.
   */
   act(action: Action, type?: KeyEventType): void {
+    if (this.state.saving) {
+      return
+    }
+
     this.confirmTwice.key(QUESTIONS.has(action) ? action : undefined, type)
     if (this.state.message !== undefined) {
       this.set({ message: undefined })
@@ -901,7 +925,7 @@ export class Sampler {
     // eslint-disable-next-line @typescript-eslint/switch-exhaustiveness-check
     switch (key) {
       case 'return': {
-        this.save(this.state.saveName ?? '')
+        this.startSave(this.state.saveName ?? '')
         break
       }
 
@@ -947,6 +971,8 @@ export class Sampler {
   async close(): Promise<void> {
     this.closed = true
     this.confirmTwice.dispose()
+    // A save that was about to start finishes before tSampler goes.
+    this.pendingSave?.()
     this.options.player.stop()
     const started = await this.starting?.catch(() => undefined)
     // Each is safe to stop again: it gives back the same stop.
@@ -2279,9 +2305,38 @@ export class Sampler {
     )
   }
 
+  /**
+  Say "Saving…" first, then save once it is drawn.
+  */
+  private startSave(typed: string): void {
+    this.set({
+      saveName: undefined,
+      saveNameSuggested: false,
+      saving: true,
+      message: 'Saving…',
+    })
+    const run = () => {
+      if (this.pendingSave !== run) {
+        return
+      }
+
+      this.pendingSave = undefined
+      this.save(typed)
+    }
+
+    this.pendingSave = run
+    const defer =
+      this.options.defer ??
+      ((later: () => void) => {
+        setTimeout(later, SAVE_PAINT_MS)
+      })
+    defer(run)
+  }
+
   private save(typed: string): void {
     const { take, trim, markers, gain, levelSlices, kind } = this.state
     if (!take) {
+      this.set({ saving: false, message: undefined })
       return
     }
 
@@ -2354,6 +2409,7 @@ export class Sampler {
 
       this.set({
         saveName: undefined,
+        saving: false,
         gain: 1,
         name: saved.name,
         folder: saved.folder,
@@ -2367,6 +2423,7 @@ export class Sampler {
     } catch (error) {
       this.set({
         saveName: undefined,
+        saving: false,
         message: `Couldn't save: ${(error as Error).message}`,
       })
     }

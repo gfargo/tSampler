@@ -195,6 +195,9 @@ export const makeSampler = (
       quits++
     },
     confirm: quickConfirm(),
+    defer(run) {
+      run()
+    },
     ...options,
   })
   sampler.setColumns(80)
