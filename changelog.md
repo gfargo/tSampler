@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.4.0](https://github.com/gfargo/tSampler/compare/v0.3.2...v0.4.0) (2026-12-18)
+
+
+### 🌟 New Features
+
+* say while recording when nothing is coming in ([25f49cf](https://github.com/gfargo/tSampler/commit/25f49cf75f2bc138bfb6d88f275d240c765c84f0))
+* say while recording when nothing is coming in ([2d1585b](https://github.com/gfargo/tSampler/commit/2d1585b97b24e6e6deaf38c3a4440946a7f68376)), refs [#25](https://github.com/gfargo/tSampler/issues/25)
+
 ## [0.3.2](https://github.com/gfargo/tSampler/compare/v0.3.1...v0.3.2) (2026-12-17)
 
 
