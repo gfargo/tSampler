@@ -745,6 +745,13 @@ export class Sampler {
       return
     }
 
+    // The Load list takes only its own keys, so none reaches the take
+    // behind it.
+    if (this.state.screen === 'open' && !WHILE_LOADING.has(action)) {
+      this.set({ message: '↑ ↓ choose, Enter loads, Esc goes back' })
+      return
+    }
+
     // The cut keys all go to chop(), in the default case.
     // eslint-disable-next-line @typescript-eslint/switch-exhaustiveness-check
     switch (action) {
@@ -772,7 +779,11 @@ export class Sampler {
         if (this.state.showHelp) {
           this.set({ showHelp: false })
         } else if (this.state.screen === 'open') {
-          this.set({ screen: this.state.take ? 'chop' : 'record' })
+          this.options.player.stop()
+          this.set({
+            screen: this.state.take ? 'chop' : 'record',
+            playing: undefined,
+          })
         } else {
           this.options.player.stop()
           this.set({ playing: undefined })
@@ -794,6 +805,20 @@ export class Sampler {
       case 'up':
       case 'down': {
         this.moveSelection(action === 'up' ? -1 : 1)
+        break
+      }
+
+      case 'playStop':
+      case 'home':
+      case 'end': {
+        if (this.state.screen !== 'open') {
+          this.chop(action, type)
+        } else if (action === 'playStop') {
+          this.previewSet()
+        } else {
+          this.moveSelection(action === 'home' ? -Infinity : Infinity)
+        }
+
         break
       }
 
@@ -1533,13 +1558,46 @@ export class Sampler {
       return
     }
 
-    this.set({
-      selected: clamp(
-        this.state.selected + step,
-        0,
-        this.state.sets.length - 1
-      ),
-    })
+    const selected = clamp(
+      this.state.selected + step,
+      0,
+      this.state.sets.length - 1
+    )
+    if (selected === this.state.selected) {
+      return
+    }
+
+    this.set({ selected })
+    this.previewSet()
+  }
+
+  /**
+  Play the chosen set's first slice, so the list can be heard as it is
+  browsed. A set that can't be read just stays quiet.
+  */
+  private previewSet(): void {
+    const set = this.state.sets[this.state.selected]
+    if (!set || this.options.soundOn === false) {
+      return
+    }
+
+    const { player } = this.options
+    try {
+      const manifest = readSliceManifest(set.folder)
+      const [first] = manifest.slices
+      if (!first) {
+        return
+      }
+
+      const sound = loadTake(path.join(set.folder, first.file))
+      player.play(resample(sound.data, sound.sampleRate, player.sampleRate), {
+        label: 'preview',
+      })
+    } catch {
+      player.stop()
+    }
+
+    this.set({ playing: undefined })
   }
 
   private chooseSet(): void {
@@ -2362,6 +2420,22 @@ const isLoopAction = (action: Action): action is LoopAction =>
 The keys that still work while the help is showing.
 */
 const WHILE_HELP = new Set<Action>(['help', 'silence', 'quit'])
+
+/**
+The keys the Load list takes.
+*/
+const WHILE_LOADING = new Set<Action>([
+  'up',
+  'down',
+  'home',
+  'end',
+  'choose',
+  'playStop',
+  'open',
+  'help',
+  'silence',
+  'quit',
+])
 
 /**
 The keys that still work while recording: Enter stops it.

@@ -415,7 +415,10 @@ test('the Load screen marks the chosen set', async (t) => {
   await delay(20)
   t.is(chosen().length, 1)
   t.not(chosen()[0], before)
-  t.regex(strip(lastFrame()), /↑ ↓ choose {2}Enter open {2}Esc back/v)
+  t.regex(
+    strip(lastFrame()),
+    /↑ ↓ choose {2}Enter open {2}Space hear it {2}Esc back/v
+  )
   unmount()
 })
 

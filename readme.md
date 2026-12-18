@@ -124,6 +124,8 @@ Sets are kept in one folder that every tSoundKit app shares: `~/.config/tsoundki
 
 Saving under the name of the set you opened (its folder's name) replaces it. Any other name that's taken gets a number added, so nothing is overwritten by accident. A silent take has nothing to save, so `S` says so instead of asking for a name.
 
+`L` (or `` ` ``) lists the saved sets, newest first. `↑` `↓` choose one and play its first slice as you go, `Home` and `End` jump to the first and last, `Space` plays it again, `Enter` opens it and `Esc` goes back. Other keys do nothing while the list is open, so nothing reaches the take behind it.
+
 ![Loading a saved set](media/tsampler-load.png)
 
 ## Options

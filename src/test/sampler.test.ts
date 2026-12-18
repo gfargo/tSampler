@@ -620,6 +620,56 @@ test('L lists the saved sets and Enter opens one to cut again', (t) => {
   t.regex(opened.message!, /^Opened take-20261214-2130: 3 slices$/v)
 })
 
+test('the Load list takes only its own keys, and plays each set as it is chosen', (t) => {
+  const { sampler, directory, player } = makeSampler()
+  for (const name of ['one', 'two', 'three']) {
+    sampler.setTake(take())
+    sampler.act('detect')
+    sampler.act('save')
+    sampler.typeName('', 'clear')
+    sampler.typeName(name, undefined)
+    sampler.typeName('', 'return')
+  }
+
+  const other = makeSampler({ directory })
+  other.sampler.setTake(take(), 'behind')
+  other.sampler.act('open')
+  const { markers, cursor } = other.sampler.getState()
+  t.is(other.sampler.getState().screen, 'open')
+  // Keys for the take behind the list don't reach it.
+  for (const action of ['detect', 'addMarker', 'right', 'slice2'] as const) {
+    other.sampler.act(action)
+    t.is(other.sampler.getState().screen, 'open', `after ${action}`)
+    t.is(
+      other.sampler.getState().message,
+      '↑ ↓ choose, Enter loads, Esc goes back'
+    )
+  }
+
+  t.is(other.sampler.getState().markers, markers)
+  t.is(other.sampler.getState().cursor, cursor)
+  t.is(other.player.played.length, 0)
+  // Each move plays the set's first slice; End and Home go to the ends.
+  other.sampler.act('down')
+  t.is(other.sampler.getState().selected, 1)
+  t.is(other.player.played.length, 1)
+  t.is(other.player.played[0]!.options.label, 'preview')
+  other.sampler.act('end')
+  t.is(other.sampler.getState().selected, 2)
+  other.sampler.act('home')
+  t.is(other.sampler.getState().selected, 0)
+  other.sampler.act('home')
+  t.is(other.player.played.length, 3, 'no move, no sound')
+  other.sampler.act('playStop')
+  t.is(other.player.played.length, 4)
+  // Esc goes back and stops it.
+  const { stops } = other.player
+  other.sampler.act('silence')
+  t.is(other.sampler.getState().screen, 'chop')
+  t.true(other.player.stops > stops)
+  t.is(player.played.length, 0)
+})
+
 test('L with nothing saved says where sets go', (t) => {
   const { sampler, directory } = makeSampler()
   sampler.act('open')

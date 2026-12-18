@@ -797,6 +797,7 @@ const FOOTERS = {
   open: [
     ['↑ ↓', 'choose', 0],
     ['Enter', 'open', 0],
+    ['Space', 'hear it', 2],
     ['Esc', 'back', 1],
   ],
   naming: [
