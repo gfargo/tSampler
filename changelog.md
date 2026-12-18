@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.0](https://github.com/gfargo/tSampler/compare/v0.5.0...v0.6.0) (2026-12-18)
+
+
+### 🌟 New Features
+
+* ` loads a set, help pages on PgUp/PgDn, --output none still sends to tFx ([#38](https://github.com/gfargo/tSampler/issues/38)) ([32de0aa](https://github.com/gfargo/tSampler/commit/32de0aaf5aae99d5fa75b236dbc237430c88eaf7))
+
 ## [0.5.0](https://github.com/gfargo/tSampler/compare/v0.4.0...v0.5.0) (2026-12-18)
 
 
