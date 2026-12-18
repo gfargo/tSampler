@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.0](https://github.com/gfargo/tSampler/compare/v0.4.0...v0.5.0) (2026-12-18)
+
+
+### 🌟 New Features
+
+* send to tFx while it's running ([#36](https://github.com/gfargo/tSampler/issues/36)) ([12a78d7](https://github.com/gfargo/tSampler/commit/12a78d79eccae0ddc20ba6d477e4a47c577e7430))
+
 ## [0.4.0](https://github.com/gfargo/tSampler/compare/v0.3.2...v0.4.0) (2026-12-18)
 
 
