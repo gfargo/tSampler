@@ -126,7 +126,7 @@ test('the status line says where playback is', async (t) => {
   sampler.tick()
   await delay(20)
   const frame = strip(lastFrame())
-  t.regex(frame, /Slice 1 of 1 {2}· {2}▶ 1\.00 s/v)
+  t.regex(frame, /Slice 1 of 1 · ▶ 1\.00 s/v)
   t.regex(frame, new RegExp(PLAYHEAD, 'v'))
   unmount()
 })
@@ -139,6 +139,10 @@ test('a take in one slice says how to cut it', async (t) => {
     strip(lastFrame()),
     /Press T to cut at every hit, E for equal slices, M to cut here/v
   )
+  // The footer doesn't name the cut keys again under it.
+  const footer = strip(lastFrame()).split('\n').at(-1)!
+  t.notRegex(footer, /M cut|T hits|E even/v)
+  t.regex(footer, /Space play/v)
   stdin.write('t')
   await delay(20)
   t.notRegex(strip(lastFrame()), /Press T/v)
@@ -259,11 +263,9 @@ test('a first start says what to press, with no keys that do nothing', async (t)
 })
 
 test('the line under a recording fits', (t) => {
-  t.is(
-    stopHint(80),
-    'Press Enter to stop. The silence at both ends is trimmed for you.'
-  )
-  t.is(stopHint(58), 'Press Enter to stop.')
+  // The footer says Enter stops it; this line says only what else happens.
+  t.is(stopHint(80), 'The silence at both ends is trimmed for you.')
+  t.is(stopHint(40), '')
 })
 
 test('one slice is a slice', (t) => {

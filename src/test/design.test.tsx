@@ -93,13 +93,10 @@ test('the status line leaves parts out instead of cutting it off', (t) => {
   ]
   t.is(
     text(fitParts(parts, 80)),
-    'Slice 1 of 3  ·  0.10–0.50 s  ·  0.40 s long  ·  hits 50%'
+    'Slice 1 of 3 · 0.10–0.50 s · 0.40 s long · hits 50%'
   )
-  t.is(
-    text(fitParts(parts, 45)),
-    'Slice 1 of 3  ·  0.10–0.50 s  ·  0.40 s long'
-  )
-  t.is(text(fitParts(parts, 30)), 'Slice 1 of 3  ·  0.10–0.50 s')
+  t.is(text(fitParts(parts, 45)), 'Slice 1 of 3 · 0.10–0.50 s · 0.40 s long')
+  t.is(text(fitParts(parts, 30)), 'Slice 1 of 3 · 0.10–0.50 s')
   t.is(text(fitParts(parts, 5)), 'Slice 1 of 3')
 })
 
@@ -256,7 +253,7 @@ test('a narrow window keeps the status and footer whole', async (t) => {
   stdin.write('t')
   await delay(20)
   const frame = strip(lastFrame())
-  t.regex(frame, /Slice 1 of 3 {2}· {2}0\.\d\d–1\.\d\d s/v)
+  t.regex(frame, /Slice 1 of 3 · 0\.\d\d–1\.\d\d s/v)
   t.regex(frame, /\? help/v)
   t.notRegex(frame.split('\n').slice(-4).join('\n'), /…/v)
   unmount()

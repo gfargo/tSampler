@@ -494,8 +494,9 @@ for (const [columns, rows] of [
       frame
     )
     t.regex(frame, /Slice 1 of 1/v)
-    // Narrower, the loop's times give way: the mark over the wave stays.
-    t.is(/note B3 {2}· {2}loop 0\.\d\d–0\.\d\d s/v.test(frame), columns >= 80)
+    // The loop's times fit from 60 columns now the gaps are narrower; the
+    // mark over the wave shows either way.
+    t.is(/note B3 · loop 0\.\d\d–0\.\d\d s/v.test(frame), columns >= 60)
 
     t.regex(lines.at(-1)!, /\? help/v)
     // The header is laid out by the terminal's own width; the rest fits.

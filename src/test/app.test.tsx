@@ -53,10 +53,7 @@ test('a take shows as a wave with numbered slices', async (t) => {
   t.regex(frame, /Chop {2}loop {2}\(not saved\)/v)
   t.regex(frame, /▼1.+▼2.+▼3/v)
   t.regex(frame, /█/v)
-  t.regex(
-    frame,
-    /Slice 1 of 3 {2}· {2}0\.\d\d–1\.\d\d s {2}· {2}0\.\d\d s long/v
-  )
+  t.regex(frame, /Slice 1 of 3 · 0\.\d\d–1\.\d\d s · sensitivity 50%/v)
   t.regex(frame, /Found 3 hits at 50%/v)
   unmount()
 })
@@ -182,7 +179,8 @@ test('the meter shows while recording', async (t) => {
   const frame = strip(lastFrame())
   t.regex(frame, /● Recording with fake {3}2\.50 s/v)
   t.regex(frame, /-6 dB/v)
-  t.regex(frame, /Press Enter to stop/v)
+  t.regex(frame, /The silence at both ends is trimmed for you/v)
+  t.notRegex(frame, /Press Enter to stop/v)
   unmount()
 })
 
@@ -293,10 +291,10 @@ test('an instrument shows the note of the slice under the cursor', async (t) => 
   await delay(20)
   let frame = strip(lastFrame())
   t.regex(frame, /Chop {2}chord {2}instrument {2}\(not saved\)/v)
-  t.regex(frame, /Slice 1 of 3 {2}· .+ {2}· {2}note A3/v)
+  t.regex(frame, /Slice 1 of 3 · .+ · note A3/v)
   stdin.write(']')
   await delay(20)
-  t.regex(strip(lastFrame()), /Slice 2 of 3 {2}· .+note C4/v)
+  t.regex(strip(lastFrame()), /Slice 2 of 3 · .+note C4/v)
   // Up arrow.
   stdin.write('\u{1B}[A')
   await delay(20)

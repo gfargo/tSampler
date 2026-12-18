@@ -531,11 +531,6 @@ function ChopScreen({
                     text: `${formatSeconds(slice.start / rate).replace(' s', '')}–${formatSeconds(slice.end / rate)}`,
                     style: {},
                   },
-                  {
-                    text: `${formatSeconds((slice.end - slice.start) / rate)} long`,
-                    style: { dim: true },
-                    drop: 2,
-                  },
                 ]
               : []),
             ...(slice && state.kind === 'instrument'
@@ -600,9 +595,9 @@ The line under the recording: how to stop, and that the silence is
 trimmed when there is room for it.
 */
 export const stopHint = (width: number) => {
-  const full =
-    'Press Enter to stop. The silence at both ends is trimmed for you.'
-  return full.length <= width ? full : 'Press Enter to stop.'
+  // The footer already says Enter stops it.
+  const full = 'The silence at both ends is trimmed for you.'
+  return full.length <= width ? full : ''
 }
 
 /**
@@ -695,7 +690,7 @@ export type Part = {
   keep?: boolean
 }
 
-const PART_GAP = '  ·  '
+const PART_GAP = ' · '
 
 /**
 The parts that fit in `width`, joined with dots: the ones with the highest
@@ -1058,16 +1053,17 @@ export default function App({
   }
 
   let message: React.ReactNode = <Text> </Text>
+  const showsCutHint =
+    state.saveName === undefined &&
+    state.message === undefined &&
+    problem === undefined &&
+    !state.showHelp &&
+    state.screen === 'chop' &&
+    state.take !== undefined &&
+    sampler.slices().length === 1
   if (state.saveName === undefined) {
     const text = state.message
-    if (
-      text === undefined &&
-      problem === undefined &&
-      !state.showHelp &&
-      state.screen === 'chop' &&
-      state.take &&
-      sampler.slices().length === 1
-    ) {
+    if (showsCutHint) {
       message = <Line segments={cutHint(inner)} />
     } else if (text === undefined) {
       message = <MessageLine message={problem} width={inner} />
@@ -1122,11 +1118,11 @@ export default function App({
       <Text dimColor wrap="truncate">
         {state.showHelp && state.saveName === undefined
           ? helpFooterText(helpPages)
-          : footerText(
-              footerKind(state),
-              inner,
-              state.sets.length === 0 ? ['L or `'] : []
-            )}
+          : footerText(footerKind(state), inner, [
+              ...(state.sets.length === 0 ? ['L or `'] : []),
+              // The line above already names the cut keys.
+              ...(showsCutHint ? ['M', 'T', 'E'] : []),
+            ])}
       </Text>
     </Box>
   )

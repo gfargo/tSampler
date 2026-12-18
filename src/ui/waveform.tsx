@@ -209,7 +209,14 @@ export const waveformRows = ({
         continue
       }
 
-      pushCell(line, character, styles[column]!)
+      // The thin line through silence is faint, so the sound stands out.
+      pushCell(
+        line,
+        character,
+        character !== ' ' && heights[column] === 0
+          ? { ...styles[column]!, dim: true }
+          : styles[column]!
+      )
     }
 
     lines.push(line)
