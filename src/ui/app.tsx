@@ -22,7 +22,12 @@ import {
   soundPart,
   type HeaderPart,
 } from '@gfargo/tsoundkit/header'
-import { truncateCells } from '@gfargo/tsoundkit/text'
+import {
+  cellWidth,
+  fitCells,
+  shortPath,
+  truncateCells,
+} from '@gfargo/tsoundkit/text'
 import {
   isTooSmall,
   TooSmallScreen,
@@ -339,13 +344,17 @@ function RecordScreen({
         </Text>
         {sets.length === 0 ? (
           <Text dimColor wrap="truncate">
-            None yet. S saves slices to {directory}
+            None yet. S saves slices to{' '}
+            {shortPath(
+              directory,
+              width - 'None yet. S saves slices to '.length
+            )}
           </Text>
         ) : (
           sets.map((set) => (
             <Text key={set.folder} wrap="truncate">
               {'  '}
-              {set.name.padEnd(Math.min(28, width - 24))}
+              {fitCells(set.name, Math.max(8, Math.min(28, width - 24)))}
               <Text dimColor>
                 {setSummary(set)}
                 {'  '}
@@ -410,7 +419,7 @@ function OpenScreen({
         return (
           <Text key={set.folder} inverse={chosen} wrap="truncate">
             {chosen ? '› ' : '  '}
-            {set.name.padEnd(Math.min(28, width - 26))}
+            {fitCells(set.name, Math.max(8, Math.min(28, width - 26)))}
             {setSummary(set)}
             {'  '}
             {ago(set.modified, now)}
@@ -573,7 +582,7 @@ export const fitting = (
   choices: readonly string[] | undefined,
   width: number
 ): string | undefined =>
-  choices?.find((choice) => [...choice].length <= width) ?? choices?.at(-1)
+  choices?.find((choice) => cellWidth(choice) <= width) ?? choices?.at(-1)
 
 /**
 What the Record screen says after "Press Enter".
@@ -691,7 +700,7 @@ export const fitParts = (parts: readonly Part[], width: number): Segment[] => {
   const length = (list: readonly Part[]) => {
     let total = PART_GAP.length * Math.max(0, list.length - 1)
     for (const part of list) {
-      total += [...part.text].length
+      total += cellWidth(part.text)
     }
 
     return total
@@ -853,7 +862,7 @@ export const footerText = (
   )
   const text = (list: readonly Hint[]) =>
     list.map(([keys, label]) => `${keys} ${label}`).join('  ')
-  while ([...text(hints)].length > width) {
+  while (cellWidth(text(hints)) > width) {
     const worst = Math.max(...hints.map((hint) => hint[2]))
     if (worst === 0) {
       break

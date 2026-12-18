@@ -1,8 +1,11 @@
+import path from 'node:path'
 import { stripVTControlCharacters } from 'node:util'
 import test from 'ava'
 import { render } from 'ink-testing-library'
 import React from 'react'
 import { fitHeader, type HeaderPart } from '@gfargo/tsoundkit/header'
+import { saveSliceSet } from '@gfargo/tsoundkit/slices'
+import { cellWidth } from '@gfargo/tsoundkit/text'
 import { slicesText } from '../sampler.js'
 import App, {
   cutHint,
@@ -19,6 +22,7 @@ import {
   hits,
   makeSampler,
   RATE,
+  temporaryDirectory,
 } from './helpers.js'
 
 const strip = (text = '') => stripVTControlCharacters(text)
@@ -294,4 +298,52 @@ test('a silent take shows its advice in full, wrapped, at 80 and 50 columns', as
     t.notRegex(frame, /…/v)
     unmount()
   }
+})
+
+test('set names in wide letters line up with the rest', async (t) => {
+  const directory = temporaryDirectory()
+  for (const name of ['東京ドラム', 'kick']) {
+    saveSliceSet(
+      name,
+      {
+        data: hits([0.1, 0.6]),
+        sampleRate: RATE,
+        trim: { start: 0, end: RATE },
+        markers: [RATE / 2],
+      },
+      { directory }
+    )
+  }
+
+  const { lastFrame, unmount } = renderApp(undefined, { directory })
+  await delay(20)
+  const lines = strip(lastFrame())
+    .split('\n')
+    .filter((line) => line.includes(' slices'))
+  t.is(lines.length, 2)
+  const column = (line: string) =>
+    cellWidth(line.slice(0, line.indexOf(' slices')))
+  t.is(column(lines[0]!), column(lines[1]!))
+  unmount()
+})
+
+test('the save folder is shortened to fit, home as ~', async (t) => {
+  const directory = path.join(
+    temporaryDirectory(),
+    'a-very-long-folder-name-that-goes-on',
+    'and-on-and-on',
+    'slices'
+  )
+  const { lastFrame, unmount } = renderApp(
+    { columns: 60, rows: 20 },
+    { directory }
+  )
+  await delay(20)
+  const line = strip(lastFrame())
+    .split('\n')
+    .find((each) => each.includes('None yet'))!
+  t.true(line.includes('…'))
+  t.true(line.trimEnd().endsWith('slices'))
+  t.true(cellWidth(line) <= 60)
+  unmount()
 })

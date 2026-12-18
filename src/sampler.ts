@@ -1,4 +1,3 @@
-import os from 'node:os'
 import path from 'node:path'
 import process from 'node:process'
 import type {
@@ -37,6 +36,7 @@ import {
 } from '@gfargo/tsoundkit/confirm'
 import type { KeyEventType } from '@gfargo/tsoundkit/key-tracker'
 import { MessageBoard } from '@gfargo/tsoundkit/messages'
+import { homeShort } from '@gfargo/tsoundkit/text'
 import { CannotSuspendError } from '@gfargo/tsoundkit/terminal'
 import { encodeWav, resample } from '@gfargo/tsoundkit/wav'
 import type { Playing, PlayOptions } from './audio/player.js'
@@ -364,17 +364,6 @@ export const addLevel = (
 */
 export const slicesText = (count: number) =>
   `${count} ${count === 1 ? 'slice' : 'slices'}`
-
-/**
-`folder` with the home folder as ~.
-*/
-const homeShort = (folder: string) => {
-  const home = os.homedir()
-  return home.length > 1 &&
-    (folder === home || folder.startsWith(home + path.sep))
-    ? `~${folder.slice(home.length)}`
-    : folder
-}
 
 /**
 The shortest slice a trim leaves at either end, in frames, as for a marker
@@ -1584,7 +1573,7 @@ export class Sampler {
     if (sets.length === 0) {
       this.set({
         sets,
-        message: `No saved slices yet in ${this.options.directory}`,
+        message: `No saved slices yet in ${homeShort(this.options.directory)}`,
       })
       return
     }
