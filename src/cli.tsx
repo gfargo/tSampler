@@ -5,6 +5,12 @@ import process from 'node:process'
 import { render } from 'ink'
 import { KITTY_KEYBOARD } from '@gfargo/tsoundkit/keys'
 import { runUntilExit } from '@gfargo/tsoundkit/terminal'
+import {
+  detectTheme,
+  setTheme,
+  THEME_SETTINGS,
+  type ThemeSetting,
+} from '@gfargo/tsoundkit/theme'
 import { commandProblem, isOnPath } from '@gfargo/tsoundkit/players'
 import {
   MAX_RECORD_SECONDS,
@@ -61,6 +67,8 @@ const cli = meow(
     --folder            Where slice sets are saved (default: ${slicesDirectory()},
                         or the ${SLICES_DIR_VARIABLE} environment variable)
     --no-fx             Don't send to tFx (sends only while tFx is running)
+    --theme             Colours for a dark or light background: auto (asks
+                        the terminal), dark or light (default auto)
 
   Recording
     tSampler records through a program on your PATH: parecord or arecord on
@@ -107,6 +115,13 @@ if (
   )
 ) {
   fail(`--max must be a number of seconds up to ${MAX_RECORD_SECONDS}`)
+}
+
+const isThemeSetting = (value: string): value is ThemeSetting =>
+  (THEME_SETTINGS as readonly string[]).includes(value)
+const { theme } = flags
+if (!isThemeSetting(theme)) {
+  fail('--theme must be auto, dark or light')
 }
 
 const latency = latencyProblem(flags.latency)
@@ -229,6 +244,10 @@ if (opening !== undefined) {
     }
   }
 }
+
+// The colours for the terminal's background, asked before Ink starts so the
+// answer doesn't land in the keys.
+setTheme(await detectTheme({ setting: theme as ThemeSetting }))
 
 // Ink asks the terminal about key-release support as it starts; raw mode
 // first keeps the answer off the screen.

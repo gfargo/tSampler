@@ -15,6 +15,7 @@ import {
   type SliceSetEntry,
 } from '@gfargo/tsoundkit/slices'
 import { suspendToShell } from '@gfargo/tsoundkit/terminal'
+import { color, ink } from '@gfargo/tsoundkit/theme'
 import {
   isTooSmall,
   TooSmallScreen,
@@ -209,7 +210,7 @@ function RecordScreen({
     return (
       <Box flexDirection="column" marginTop={1}>
         <Text wrap="truncate">
-          <Text bold color="red">
+          <Text bold color={color('record')}>
             {status}
           </Text>
           {recording.status === 'recording' ? (
@@ -231,7 +232,7 @@ function RecordScreen({
         {silent === undefined ? (
           <Text
             dimColor={!clipped}
-            color={clipped ? 'red' : undefined}
+            color={clipped ? color('error') : undefined}
             bold={clipped}
             wrap="truncate"
           >
@@ -243,7 +244,7 @@ function RecordScreen({
                   : 'nothing yet')}
           </Text>
         ) : (
-          <Text bold color="yellow" wrap="truncate">
+          <Text bold color={color('error')} wrap="truncate">
             {silent}
           </Text>
         )}
@@ -931,7 +932,7 @@ export default function App({
         sections={HELP_SECTIONS}
         width={inner}
         height={body}
-        keyColor="cyan"
+        keyColor={ink('cyan')}
         page={turnHelpPage(helpPage, 0, helpPages)}
       />
     )
@@ -966,7 +967,7 @@ export default function App({
     } else if (text !== undefined) {
       message = (
         <Text
-          color={state.confirm === undefined ? undefined : 'yellow'}
+          color={state.confirm === undefined ? undefined : color('wait')}
           wrap="truncate"
         >
           {text}
@@ -997,7 +998,7 @@ export default function App({
     <Box flexDirection="column" paddingX={1} height={rows}>
       <Box justifyContent="space-between">
         <Text wrap="truncate">
-          <Text bold color="cyan">
+          <Text bold color={ink('cyan')}>
             tSampler
           </Text>
           {'  '}
@@ -1007,7 +1008,9 @@ export default function App({
               {'  '}
               {header.name}
               {header.instrument ? <Text dimColor> · instrument</Text> : null}
-              {state.dirty ? <Text color="yellow"> (not saved)</Text> : null}
+              {state.dirty ? (
+                <Text color={color('wait')}> (not saved)</Text>
+              ) : null}
             </>
           )}
         </Text>

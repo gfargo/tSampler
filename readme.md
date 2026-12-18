@@ -128,17 +128,18 @@ Saving under the name of the set you opened (its folder's name) replaces it. Any
 
 ## Options
 
-| Option             | What it does                                                             |
-| ------------------ | ------------------------------------------------------------------------ |
-| `--input`, `-i`    | Recorder to use: `parecord`, `arecord`, `sox`, `ffmpeg` or `ffmpeg-alsa` |
-| `--record-command` | Your own command that records raw 16-bit little-endian audio to stdout   |
-| `--output`         | Sound output to use (`pacat`, `aplay`, `sox`, `ffplay`, …), or `none`    |
-| `--stream`         | Your own command that plays raw 16-bit little-endian audio from stdin    |
-| `--latency`        | Output latency in seconds                                                |
-| `--rate`           | Sample rate to record at, 8000 to 192000 (default 44100)                 |
-| `--max`            | Longest recording in seconds, up to 600                                  |
-| `--folder`         | Where sets are saved and loaded                                          |
-| `--no-fx`          | Don't send to tFx (it sends only while tFx is running)                   |
+| Option             | What it does                                                              |
+| ------------------ | ------------------------------------------------------------------------- |
+| `--input`, `-i`    | Recorder to use: `parecord`, `arecord`, `sox`, `ffmpeg` or `ffmpeg-alsa`  |
+| `--record-command` | Your own command that records raw 16-bit little-endian audio to stdout    |
+| `--output`         | Sound output to use (`pacat`, `aplay`, `sox`, `ffplay`, …), or `none`     |
+| `--stream`         | Your own command that plays raw 16-bit little-endian audio from stdin     |
+| `--latency`        | Output latency in seconds                                                 |
+| `--rate`           | Sample rate to record at, 8000 to 192000 (default 44100)                  |
+| `--max`            | Longest recording in seconds, up to 600                                   |
+| `--folder`         | Where sets are saved and loaded                                           |
+| `--no-fx`          | Don't send to tFx (it sends only while tFx is running)                    |
+| `--theme`          | Colours for a dark or light background: `auto` (default), `dark`, `light` |
 
 `{rate}` and `{channels}` in a custom command are filled in for you:
 
@@ -146,6 +147,8 @@ Saving under the name of the set you opened (its folder's name) replaces it. Any
 tsampler --record-command "arecord -D hw:1 -t raw -f S16_LE -r {rate} -c {channels}"
 tsampler --stream "pacat --raw --format=s16le --rate={rate} --channels={channels}"
 ```
+
+With `--theme auto` tSampler asks the terminal for its background colour as it starts (or reads `COLORFGBG`) and picks the dark or light colours to match; `NO_COLOR` turns colour off.
 
 ## Recording tools
 
