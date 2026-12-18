@@ -59,6 +59,7 @@ const cli = meow(
     --max               Longest recording in seconds (default ${MAX_RECORD_SECONDS})
     --folder            Where slice sets are saved (default: ${slicesDirectory()},
                         or the ${SLICES_DIR_VARIABLE} environment variable)
+    --no-fx             Don't send to tFx (sends only while tFx is running)
 
   Recording
     tSampler records through a program on your PATH: parecord or arecord on
@@ -180,6 +181,7 @@ const { output, problem: soundProblem } = await openOutput({
   prefer: flags.output,
   streamCommand: flags.stream,
   latency: flags.latency,
+  fx: flags.fx,
 })
 if (soundProblem !== undefined) {
   notices.push(soundProblem)
