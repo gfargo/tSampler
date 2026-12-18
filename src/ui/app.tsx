@@ -15,7 +15,14 @@ import {
   type SliceSetEntry,
 } from '@gfargo/tsoundkit/slices'
 import { CannotSuspendError, suspendToShell } from '@gfargo/tsoundkit/terminal'
-import { Box, HelpScreen, Text } from '@gfargo/tsoundkit/ink'
+import {
+  Box,
+  HelpScreen,
+  helpPageStep,
+  layoutHelp,
+  type HelpPageKeys,
+  Text,
+} from '@gfargo/tsoundkit/ink'
 import {
   CLIP_LEVEL,
   formatDecibels,
@@ -273,7 +280,7 @@ function RecordScreen({
           Saved sets
           <Text dimColor>
             {state.sets.length > 0
-              ? `  ${state.sets.length}, L to load one`
+              ? `  ${state.sets.length}, L or \` to load one`
               : ''}
           </Text>
         </Text>
@@ -658,6 +665,44 @@ const loopText = (loop: Range | undefined, rate: number): Part =>
       }
 
 /**
+The keys the help's page line names: the arrows move the note and the cursor
+here, so only Page Up and Page Down turn the pages.
+*/
+const HELP_PAGE_KEYS: HelpPageKeys = ['PgUp', 'PgDn']
+
+/**
+Every key, on as many pages as the height needs, turned with Page Up and
+Page Down only.
+*/
+function Help({ width, height }: { width: number; height: number }) {
+  const pages = layoutHelp(HELP_SECTIONS, { width, height }).pages.length
+  const [page, setPage] = useState(0)
+  useInput(
+    (_input, key) => {
+      const step = key.pageUp || key.pageDown ? helpPageStep(key) : 0
+      if (step !== 0) {
+        // The window may have grown since, leaving fewer pages.
+        setPage((previous) =>
+          Math.max(0, Math.min(pages - 1, Math.min(previous, pages - 1) + step))
+        )
+      }
+    },
+    { isActive: pages > 1 }
+  )
+
+  return (
+    <HelpScreen
+      sections={HELP_SECTIONS}
+      width={width}
+      height={height}
+      keyColor="cyan"
+      page={page}
+      pageKeys={HELP_PAGE_KEYS}
+    />
+  )
+}
+
+/**
 A key in the footer: the keys, what they do, and how soon the hint goes
 when the window is narrow (higher goes first; 0 always stays).
 */
@@ -666,13 +711,13 @@ type Hint = readonly [keys: string, label: string, drop: number]
 const FOOTERS = {
   record: [
     ['Enter', 'record', 0],
-    ['L', 'load', 2],
+    ['L or `', 'load', 2],
     ['?', 'help', 0],
     ['Ctrl+C', 'quit', 1],
   ],
   recordTake: [
     ['Enter', 'record', 0],
-    ['L', 'load', 2],
+    ['L or `', 'load', 2],
     ['Tab', 'chop', 1],
     ['?', 'help', 0],
     ['Ctrl+C', 'quit', 1],
@@ -881,14 +926,7 @@ export default function App({
   const body = rows - 3
   let main: React.ReactNode
   if (state.showHelp) {
-    main = (
-      <HelpScreen
-        sections={HELP_SECTIONS}
-        width={inner}
-        height={body}
-        keyColor="cyan"
-      />
-    )
+    main = <Help width={inner} height={body} />
   } else if (state.screen === 'chop' && state.take) {
     main = (
       <ChopScreen state={state} sampler={sampler} width={inner} height={body} />
@@ -980,7 +1018,7 @@ export default function App({
         {footerText(
           footerKind(state),
           inner,
-          state.sets.length === 0 ? ['L'] : []
+          state.sets.length === 0 ? ['L or `'] : []
         )}
       </Text>
     </Box>

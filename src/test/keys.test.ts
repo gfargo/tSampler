@@ -100,6 +100,17 @@ test('the help names / beside ?', (t) => {
   t.deepEqual(section![1][0], ['?, /', 'Show or hide the help'])
 })
 
+test('` loads a saved set beside L, on every screen', (t) => {
+  for (const screen of ['record', 'chop'] as const) {
+    t.is(actionFor('`', key(), screen), 'open')
+    t.is(actionFor('l', key(), screen), 'open')
+  }
+
+  t.is(actionFor('`', key({ eventType: 'release' }), 'chop'), undefined)
+  const files = HELP_SECTIONS.find(([title]) => title === 'Files')!
+  t.deepEqual(files[1][1], ['L or `', 'Load a saved set'])
+})
+
 test('key releases do nothing', (t) => {
   t.is(actionFor('t', key({ eventType: 'release' }), 'chop'), undefined)
 })
@@ -116,7 +127,19 @@ const OWN_KEYS: Record<string, ActionKeys> = {
 }
 
 test('the keys differ from the shared list only where tSoundKit knows why', (t) => {
-  const differences = unexpectedKeyDifferences('tsampler', SHARED, OWN_KEYS)
+  // TSoundKit 0.21 still lists sampleSets as missing here; ` now loads a set.
+  const differences = unexpectedKeyDifferences(
+    'tsampler',
+    SHARED,
+    OWN_KEYS
+  ).filter(
+    ({ status, difference }) =>
+      !(
+        status === 'gone' &&
+        difference.kind === 'missing' &&
+        difference.action === 'sampleSets'
+      )
+  )
   t.deepEqual(
     differences.map(
       ({ status, difference }) =>

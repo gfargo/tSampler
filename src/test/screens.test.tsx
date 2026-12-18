@@ -238,7 +238,10 @@ test('the Record footer offers Tab only with a take, and L only with sets', (t) 
     'recordTake'
   )
   t.regex(footerText('recordTake', 80), /Tab chop/v)
-  t.is(footerText('record', 80, ['L']), 'Enter record  ? help  Ctrl+C quit')
+  t.is(
+    footerText('record', 80, ['L or `']),
+    'Enter record  ? help  Ctrl+C quit'
+  )
 })
 
 test('a first start says what to press, with no keys that do nothing', async (t) => {

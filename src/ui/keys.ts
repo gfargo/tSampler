@@ -32,7 +32,7 @@ export const SHARED: Partial<Record<SharedAction, ActionKeys>> = keyMap({
   quantize: undefined,
   snapLoop: undefined,
   exportMidi: undefined,
-  sampleSets: undefined,
+  sampleSets: { label: 'Load a saved set' },
   help: {
     keys: [
       { char: '/', shift: true },
@@ -48,6 +48,7 @@ const SHARED_ACTIONS: Partial<Record<SharedAction, Action>> = {
   takeBackNote: 'takeBack',
   bringBack: 'bringBack',
   clear: 'clear',
+  sampleSets: 'open',
   help: 'help',
   silence: 'silence',
   quit: 'quit',
@@ -317,6 +318,6 @@ export const HELP_SECTIONS: ReadonlyArray<
       own('hold'),
     ],
   ],
-  ['Files', [own('save'), own('open'), own('switchScreen')]],
+  ['Files', [own('save'), ['L or `', 'Load a saved set'], own('switchScreen')]],
   ['App', [shared('help'), shared('suspend'), shared('quit')]],
 ]

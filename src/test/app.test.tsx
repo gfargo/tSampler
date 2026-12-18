@@ -96,6 +96,34 @@ test('/ shows every key too, and closes them again', async (t) => {
   unmount()
 })
 
+test('the help pages on Page Up and Page Down only, not the arrows', async (t) => {
+  const { lastFrame, stdin, sampler, unmount } = renderApp({
+    columns: 100,
+    rows: 16,
+  })
+  stdin.write('?')
+  await delay(20)
+  const first = strip(lastFrame())
+  t.regex(first, /PgDn/v)
+  t.notRegex(first, /↓/v)
+  stdin.write('\u{1B}[B')
+  await delay(20)
+  t.is(strip(lastFrame()), first)
+  stdin.write('\u{1B}[6~')
+  await delay(20)
+  t.not(strip(lastFrame()), first)
+  t.true(sampler.getState().showHelp)
+  unmount()
+})
+
+test('` loads a saved set like L', async (t) => {
+  const { lastFrame, stdin, unmount } = renderApp()
+  stdin.write('`')
+  await delay(20)
+  t.regex(strip(lastFrame()), /No saved slices yet/v)
+  unmount()
+})
+
 test('/ opens the help while a take is coming in', async (t) => {
   const { stdin, sampler, unmount } = renderApp()
   stdin.write('\r')

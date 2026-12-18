@@ -5,9 +5,33 @@ import { openOutput } from '../audio/output.js'
 import { SlicePlayer } from '../audio/player.js'
 
 test('--output none plays nothing, quietly', async (t) => {
-  const { output, problem } = await openOutput({ prefer: 'none' })
+  const { output, problem } = await openOutput({ prefer: 'none', fx: false })
   t.is(output.kind, 'silent')
   t.is(problem, undefined)
+  t.false(output.player instanceof FxSend)
+  output.close()
+})
+
+test('--output none still renders through the FxSend with --fx', async (t) => {
+  const { output, problem } = await openOutput({ prefer: 'none' })
+  t.is(output.kind, 'silent')
+  t.is(output.name, 'none')
+  t.is(problem, undefined)
+  // The stream keeps time with nowhere to write, pulling the player through
+  // the FxSend, which is what sends to tFx.
+  const { player } = output
+  const render = player.render.bind(player)
+  let rendered = 0
+  player.render = (frames) => {
+    rendered++
+    return render(frames)
+  }
+
+  await new Promise((resolve) => {
+    setTimeout(resolve, 150)
+  })
+  output.close()
+  t.true(rendered > 0)
 })
 
 test('an unknown player is named in the problem', async (t) => {
