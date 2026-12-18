@@ -11,6 +11,7 @@ export const FLAGS = {
   rate: { type: 'number', default: 44_100 },
   max: { type: 'number' },
   folder: { type: 'string' },
+  fx: { type: 'boolean', default: true },
 } as const
 
 /**

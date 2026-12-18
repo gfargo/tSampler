@@ -6,6 +6,7 @@ import {
   unavailablePlayer,
   type StreamPlayer,
 } from '@gfargo/tsoundkit/players'
+import { FxSend } from '@gfargo/tsoundkit/fx-link'
 import {
   installHint,
   openStream,
@@ -51,6 +52,10 @@ export type OpenOutputOptions = {
   */
   streamCommand?: string
   latency?: number
+  /**
+  Send the sound to tFx while it is running, as `--fx`. On unless false.
+  */
+  fx?: boolean
   platform?: NodeJS.Platform
   available?: (player: { name: string; command: string }) => boolean
   /**
@@ -75,6 +80,7 @@ export const openOutput = async ({
   prefer,
   streamCommand,
   latency,
+  fx = true,
   platform = process.platform,
   available = (player) => isOnPath(player.command),
   open = openStream,
@@ -113,9 +119,17 @@ export const openOutput = async ({
     SAMPLE_RATE,
     () => opening.stream?.latency ?? 0
   )
+  // Live playback only: tFx gets a copy of what the stream plays.
+  const send = fx
+    ? new FxSend(player, {
+        app: 'tsampler',
+        sampleRate: SAMPLE_RATE,
+        channels: 2,
+      })
+    : undefined
   const opened = await open({
     appName: APP_NAME,
-    renderer: player,
+    renderer: send ?? player,
     sampleRate: SAMPLE_RATE,
     channels: 2,
     players,
@@ -128,7 +142,12 @@ export const openOutput = async ({
   })
   const { stream } = opened
   opening.stream = stream
+  if (send && stream) {
+    send.heardFrame = () => stream.heardFrame()
+  }
+
   if (!stream) {
+    send?.close()
     const reasons =
       opened.problems.length > 0 ? ` (${opened.problems.join('; ')})` : ''
     return {
@@ -137,10 +156,14 @@ export const openOutput = async ({
     }
   }
 
-  return { output: streamOutput(stream, player) }
+  return { output: streamOutput(stream, player, send) }
 }
 
-const streamOutput = (stream: AudioStream, player: SlicePlayer): Output => ({
+const streamOutput = (
+  stream: AudioStream,
+  player: SlicePlayer,
+  send?: FxSend
+): Output => ({
   kind: 'stream',
   get name() {
     return stream.name
@@ -150,6 +173,7 @@ const streamOutput = (stream: AudioStream, player: SlicePlayer): Output => ({
     return stream.latency
   },
   close() {
+    send?.close()
     stream.close()
   },
 })

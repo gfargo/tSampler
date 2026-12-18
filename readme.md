@@ -137,6 +137,7 @@ Saving under the name of the set you opened (its folder's name) replaces it. Any
 | `--rate`           | Sample rate to record at, 8000 to 192000 (default 44100)                 |
 | `--max`            | Longest recording in seconds, up to 600                                  |
 | `--folder`         | Where sets are saved and loaded                                          |
+| `--no-fx`          | Don't send to tFx (it sends only while tFx is running)                   |
 
 `{rate}` and `{channels}` in a custom command are filled in for you:
 
@@ -160,6 +161,10 @@ If none is installed, tSampler says so when it starts, and still opens WAV files
 ## Sound
 
 Playback streams to one player, like the other tSoundKit apps: `pacat` or `aplay` on Linux, or `play` from SoX or `ffplay` anywhere. Without one, the header shows "sound: off" and you can still cut and save.
+
+## Playing through tFx
+
+Run [tFx](https://github.com/gfargo/tFx) in another terminal (`npx @gfargo/tfx`) and tSampler's playback goes through its reverb and echo. Nothing changes when tFx isn't running: tSampler plays as it always did, and starts sending when tFx appears. `--no-fx` turns sending off.
 
 ## Development
 
