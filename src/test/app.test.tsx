@@ -2,7 +2,7 @@ import { stripVTControlCharacters } from 'node:util'
 import test from 'ava'
 import { render } from 'ink-testing-library'
 import React from 'react'
-import type { fxPart } from '@gfargo/tsoundkit/header'
+import type { HubState } from '@gfargo/tsoundkit/header'
 import App, { MIN_COLUMNS, MIN_ROWS } from '../ui/app.js'
 import {
   columnOf,
@@ -11,8 +11,6 @@ import {
   waveformRows,
 } from '../ui/waveform.js'
 import { delay, hits, makeSampler, RATE, tones } from './helpers.js'
-
-type HubState = NonNullable<Parameters<typeof fxPart>[0]>
 
 const strip = (text = '') => stripVTControlCharacters(text)
 
@@ -87,7 +85,10 @@ test('? shows every key', async (t) => {
   await delay(20)
   const frame = strip(lastFrame())
   t.regex(frame, /Cut at every hit/v)
-  t.regex(frame, /Save the slices/v)
+  // At 100x30 the help is two pages: the rest is one page on.
+  stdin.write('\u{1B}[B')
+  await delay(20)
+  t.regex(strip(lastFrame()), /Save the slices/v)
   unmount()
 })
 
@@ -99,6 +100,8 @@ test('/ shows every key too, and closes them again', async (t) => {
   stdin.write('/')
   await delay(20)
   t.true(sampler.getState().showHelp)
+  stdin.write('\u{1B}[B')
+  await delay(20)
   t.regex(strip(lastFrame()), /\?, \/ +Show or hide the help/v)
   stdin.write('/')
   await delay(20)
@@ -347,9 +350,11 @@ test('the saved sets say which are instruments', async (t) => {
   made.sampler.act('kind')
   made.sampler.act('save')
   made.sampler.typeName('', 'return')
+  await made.sampler.whenSaved()
   made.sampler.setTake({ data: hits([0.5]), sampleRate: RATE }, 'drums')
   made.sampler.act('save')
   made.sampler.typeName('', 'return')
+  await made.sampler.whenSaved()
   made.sampler.act('switchScreen')
   const { lastFrame, stdin, unmount } = render(
     <App
@@ -402,6 +407,8 @@ test('the Load screen marks the chosen set', async (t) => {
 
     made.sampler.typeName(name, undefined)
     made.sampler.typeName('', 'return')
+    // eslint-disable-next-line no-await-in-loop -- one save at a time
+    await made.sampler.whenSaved()
   }
 
   const { lastFrame, stdin, unmount } = render(
@@ -504,6 +511,7 @@ test('a question about unsaved slices shows until the next key', async (t) => {
   sampler.setTake({ data: hits([0.5, 1]), sampleRate: RATE })
   sampler.act('save')
   sampler.typeName('', 'return')
+  await sampler.whenSaved()
   sampler.act('detect')
   await delay(20)
   stdin.write('l')

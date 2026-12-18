@@ -20,7 +20,7 @@ import {
   removeNearestMarker,
   SAFE_NAME_LENGTH,
   safeName,
-  saveSliceSet,
+  saveSliceSetAsync,
   sliceSetName,
   sliceIndexAt,
   slicesOf,
@@ -507,7 +507,9 @@ export class Sampler {
   /**
   A save waiting for "Saving…" to be drawn, so closing can finish it.
   */
-  private pendingSave: (() => void) | undefined
+  private pendingSave: (() => Promise<void>) | undefined
+
+  private saveDone: Promise<void> | undefined
   /**
   The recorder on its way up, so closing can wait for it and stop it.
   */
@@ -965,6 +967,13 @@ export class Sampler {
   }
 
   /**
+  Resolves once a save that has started is done.
+  */
+  async whenSaved(): Promise<void> {
+    await this.saveDone
+  }
+
+  /**
   Stop recording and sound. A recorder still starting is waited for and
   stopped too, so none is left running however tSampler ends.
   */
@@ -972,7 +981,8 @@ export class Sampler {
     this.closed = true
     this.confirmTwice.dispose()
     // A save that was about to start finishes before tSampler goes.
-    this.pendingSave?.()
+    await this.pendingSave?.()
+    await this.saveDone
     this.options.player.stop()
     const started = await this.starting?.catch(() => undefined)
     // Each is safe to stop again: it gives back the same stop.
@@ -2337,13 +2347,15 @@ export class Sampler {
       saving: true,
       message: 'Saving…',
     })
-    const run = () => {
+    const run = async () => {
       if (this.pendingSave !== run) {
         return
       }
 
       this.pendingSave = undefined
-      this.save(typed)
+      const done = this.save(typed)
+      this.saveDone = done
+      await done
     }
 
     this.pendingSave = run
@@ -2352,10 +2364,12 @@ export class Sampler {
       ((later: () => void) => {
         setTimeout(later, SAVE_PAINT_MS)
       })
-    defer(run)
+    defer(() => {
+      void run()
+    })
   }
 
-  private save(typed: string): void {
+  private async save(typed: string): Promise<void> {
     const { take, trim, markers, gain, levelSlices, kind } = this.state
     if (!take) {
       this.set({ saving: false, message: undefined })
@@ -2395,7 +2409,7 @@ export class Sampler {
             return clamp(louder, -1, 1)
           })
     try {
-      const saved = saveSliceSet(
+      const saved = await saveSliceSetAsync(
         wanted,
         { data, sampleRate: take.sampleRate, trim, markers },
         {

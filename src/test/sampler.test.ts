@@ -215,13 +215,14 @@ test('a new take forgets what was taken back', (t) => {
   t.is(sampler.getState().message, 'Nothing to bring back')
 })
 
-test('saving, louder or not, keeps what can be taken back', (t) => {
+test('saving, louder or not, keeps what can be taken back', async (t) => {
   const { sampler } = makeSampler()
   sampler.setTake(take())
   sampler.act('normalize')
   sampler.act('detect')
   sampler.act('save')
   sampler.typeName('', 'return')
+  await sampler.whenSaved()
   t.false(sampler.getState().dirty)
   // Backspace still takes back the cut and the level made before saving.
   sampler.act('takeBack')
@@ -236,12 +237,13 @@ test('saving, louder or not, keeps what can be taken back', (t) => {
   t.false(sampler.getState().dirty)
 })
 
-test('taking back to an opened set reads as saved', (t) => {
+test('taking back to an opened set reads as saved', async (t) => {
   const { sampler, directory } = makeSampler()
   sampler.setTake(take())
   sampler.act('detect')
   sampler.act('save')
   sampler.typeName('', 'return')
+  await sampler.whenSaved()
   const other = makeSampler({ directory }).sampler
   other.act('open')
   other.act('choose')
@@ -453,7 +455,7 @@ test('Shift+N evens out the slices’ levels, and again puts them back', (t) => 
   t.false(sampler.getState().levelSlices)
 })
 
-test('slices saved at even levels peak alike, and the take stays as it was', (t) => {
+test('slices saved at even levels peak alike, and the take stays as it was', async (t) => {
   const { sampler, directory } = makeSampler()
   const original = softAndLoud()
   sampler.setTake(original)
@@ -461,6 +463,7 @@ test('slices saved at even levels peak alike, and the take stays as it was', (t)
   sampler.act('levelSlices')
   sampler.act('save')
   sampler.typeName('', 'return')
+  await sampler.whenSaved()
   t.regex(sampler.getState().message!, /^Saved 2 slices at even levels to /v)
 
   const folder = path.join(directory, 'take-20261214-2130')
@@ -477,12 +480,13 @@ test('slices saved at even levels peak alike, and the take stays as it was', (t)
   )
 })
 
-test('without Shift+N a set saves at the take’s one level, as before', (t) => {
+test('without Shift+N a set saves at the take’s one level, as before', async (t) => {
   const { sampler, directory } = makeSampler()
   sampler.setTake(softAndLoud())
   sampler.act('detect')
   sampler.act('save')
   sampler.typeName('', 'return')
+  await sampler.whenSaved()
   t.regex(sampler.getState().message!, /^Saved 2 slices to /v)
   const set = loadSliceSet(path.join(directory, 'take-20261214-2130'), RATE)
   const [soft, loud] = set.slices.map((slice) => peakOf(slice.sound))
@@ -511,7 +515,7 @@ test('levels read as plus or minus decibels', (t) => {
   t.is(formatDecibels(1), '+0.0 dB')
 })
 
-test('S asks for a name and saves the slices where every app finds them', (t) => {
+test('S asks for a name and saves the slices where every app finds them', async (t) => {
   const { sampler, directory } = makeSampler()
   sampler.setTake(take())
   sampler.act('detect')
@@ -524,6 +528,7 @@ test('S asks for a name and saves the slices where every app finds them', (t) =>
   sampler.typeName('Drum loop!', undefined)
   t.is(sampler.getState().saveName, 'Drum loop')
   sampler.typeName('', 'return')
+  await sampler.whenSaved()
   const state = sampler.getState()
   t.is(state.saveName, undefined)
   t.false(state.dirty)
@@ -544,6 +549,7 @@ test('S asks for a name and saves the slices where every app finds them', (t) =>
   sampler.act('save')
   t.is(sampler.getState().saveName, 'drum-loop')
   sampler.typeName('', 'return')
+  await sampler.whenSaved()
   t.is(fs.readdirSync(directory).length, 1)
   t.is(readSliceManifest(folder).slices.length, 4)
 
@@ -553,6 +559,7 @@ test('S asks for a name and saves the slices where every app finds them', (t) =>
   sampler.typeName('', 'keep')
   sampler.typeName('-b', undefined)
   sampler.typeName('', 'return')
+  await sampler.whenSaved()
   t.deepEqual(fs.readdirSync(directory).toSorted(), [
     'drum-loop',
     'drum-loop-b',
@@ -577,6 +584,7 @@ test('a save says Saving… first, holds keys until done, and finishes on close'
   sampler.act('clear')
   t.is(sampler.slices().length, 3)
   later[0]!()
+  await sampler.whenSaved()
   t.false(sampler.getState().saving)
   t.regex(sampler.getState().message!, /^Saved 3 slices/v)
   // A save still waiting when tSampler closes is finished first.
@@ -606,13 +614,14 @@ test('the first key typed replaces the suggested name', (t) => {
   t.is(sampler.getState().saveName, '')
 })
 
-test('the save prompt shows the folder it will make, -2 and all', (t) => {
+test('the save prompt shows the folder it will make, -2 and all', async (t) => {
   const { sampler, directory } = makeSampler()
   sampler.setTake(take())
   t.deepEqual(sampler.saveTarget('Kick'), { name: 'kick', replaces: false })
   sampler.act('save')
   sampler.typeName('Kick', undefined)
   sampler.typeName('', 'return')
+  await sampler.whenSaved()
   // The open set: saving under its name replaces it.
   t.deepEqual(sampler.saveTarget('kick'), { name: 'kick', replaces: true })
   const other = makeSampler({ directory }).sampler
@@ -624,7 +633,7 @@ test('the save prompt shows the folder it will make, -2 and all', (t) => {
   })
 })
 
-test('a name with accents keeps them, in lower case', (t) => {
+test('a name with accents keeps them, in lower case', async (t) => {
   const { sampler, directory } = makeSampler()
   sampler.setTake(take())
   sampler.act('save')
@@ -635,11 +644,12 @@ test('a name with accents keeps them, in lower case', (t) => {
 
   t.is(sampler.getState().saveName, 'Café')
   sampler.typeName('', 'return')
+  await sampler.whenSaved()
   t.is(sampler.getState().name, 'café')
   t.deepEqual(fs.readdirSync(directory), ['café'])
 })
 
-test('saving louder says how many samples clipped', (t) => {
+test('saving louder says how many samples clipped', async (t) => {
   const quiet = hits([0.25], 2, 0.1)
   const loud = hits([1.5], 2, 0.9)
   const { sampler } = makeSampler()
@@ -655,6 +665,7 @@ test('saving louder says how many samples clipped', (t) => {
   sampler.act('wholeTake')
   sampler.act('save')
   sampler.typeName('', 'return')
+  await sampler.whenSaved()
   t.regex(sampler.getState().message!, /^Saved .*; \d+ samples clipped$/v)
 })
 
@@ -668,12 +679,13 @@ test('Esc leaves the name prompt without saving', (t) => {
   t.deepEqual(fs.readdirSync(directory), [])
 })
 
-test('a louder take is saved louder', (t) => {
+test('a louder take is saved louder', async (t) => {
   const { sampler, directory } = makeSampler()
   sampler.setTake(take())
   sampler.act('normalize')
   sampler.act('save')
   sampler.typeName('', 'return')
+  await sampler.whenSaved()
   const set = loadSliceSet(path.join(directory, 'take-20261214-2130'), RATE)
   let peak = 0
   for (const value of set.slices[0]!.sound) {
@@ -687,13 +699,14 @@ test('a louder take is saved louder', (t) => {
   t.is(sampler.getState().gain, 1)
 })
 
-test('L lists the saved sets and Enter opens one to cut again', (t) => {
+test('L lists the saved sets and Enter opens one to cut again', async (t) => {
   const { sampler, directory } = makeSampler()
   sampler.setTake(take())
   sampler.act('detect')
   sampler.act('wholeTake')
   sampler.act('save')
   sampler.typeName('', 'return')
+  await sampler.whenSaved()
   const saved = sampler.getState()
 
   sampler.act('detect')
@@ -719,7 +732,7 @@ test('L lists the saved sets and Enter opens one to cut again', (t) => {
   t.regex(opened.message!, /^Opened take-20261214-2130: 3 slices$/v)
 })
 
-test('the Load list takes only its own keys, and plays each set as it is chosen', (t) => {
+test('the Load list takes only its own keys, and plays each set as it is chosen', async (t) => {
   const { sampler, directory, player } = makeSampler()
   for (const name of ['one', 'two', 'three']) {
     sampler.setTake(take())
@@ -728,6 +741,8 @@ test('the Load list takes only its own keys, and plays each set as it is chosen'
     sampler.typeName('', 'clear')
     sampler.typeName(name, undefined)
     sampler.typeName('', 'return')
+    // eslint-disable-next-line no-await-in-loop -- one save at a time
+    await sampler.whenSaved()
   }
 
   const other = makeSampler({ directory })
@@ -1047,7 +1062,7 @@ test('cut keys without a take point to Enter', (t) => {
   )
 })
 
-test('Tab switches between Record and Chop, Esc leaves the list', (t) => {
+test('Tab switches between Record and Chop, Esc leaves the list', async (t) => {
   const { sampler, directory } = makeSampler()
   sampler.setTake(take())
   sampler.act('switchScreen')
@@ -1056,6 +1071,7 @@ test('Tab switches between Record and Chop, Esc leaves the list', (t) => {
   t.is(sampler.getState().screen, 'chop')
   sampler.act('save')
   sampler.typeName('', 'return')
+  await sampler.whenSaved()
   t.true(fs.existsSync(directory))
   sampler.act('open')
   t.is(sampler.getState().screen, 'open')
@@ -1073,12 +1089,13 @@ test('times read as seconds, then minutes', (t) => {
   t.is(takeName(new Date(2026, 0, 2, 3, 4)), 'take-20260102-0304')
 })
 
-test('saving a renamed set writes over its own folder, not the one it was named for', (t) => {
+test('saving a renamed set writes over its own folder, not the one it was named for', async (t) => {
   const { sampler, directory } = makeSampler()
   sampler.setTake(take(), 'one')
   sampler.act('detect')
   sampler.act('save')
   sampler.typeName('', 'return')
+  await sampler.whenSaved()
   // A copy of it under another folder name still says "one" inside.
   fs.cpSync(path.join(directory, 'one'), path.join(directory, 'renamed'), {
     recursive: true,
@@ -1091,6 +1108,7 @@ test('saving a renamed set writes over its own folder, not the one it was named 
   other.act('save')
   t.is(other.getState().saveName, 'renamed')
   other.typeName('', 'return')
+  await other.whenSaved()
   t.is(readSliceManifest(path.join(directory, 'renamed')).slices.length, 4)
   t.is(readSliceManifest(path.join(directory, 'one')).slices.length, 3)
 
@@ -1102,15 +1120,17 @@ test('saving a renamed set writes over its own folder, not the one it was named 
 
   other.typeName('one', undefined)
   other.typeName('', 'return')
+  await other.whenSaved()
   t.is(other.getState().name, 'one-2')
   t.is(readSliceManifest(path.join(directory, 'one')).slices.length, 3)
 })
 
-test('the name of the open set in other words still writes over it', (t) => {
+test('the name of the open set in other words still writes over it', async (t) => {
   const { sampler, directory } = makeSampler()
   sampler.setTake(take())
   sampler.act('save')
   sampler.typeName('', 'return')
+  await sampler.whenSaved()
   sampler.act('save')
   while (sampler.getState().saveName !== '') {
     sampler.typeName('', 'backspace')
@@ -1118,6 +1138,7 @@ test('the name of the open set in other words still writes over it', (t) => {
 
   sampler.typeName('Take 20261214 2130', undefined)
   sampler.typeName('', 'return')
+  await sampler.whenSaved()
   t.deepEqual(fs.readdirSync(directory), ['take-20261214-2130'])
 })
 
