@@ -138,6 +138,12 @@ export type SamplerState = {
   sets.
   */
   readonly loops: readonly Range[]
+  /**
+  What the Record screen says after a take that came in silent, line by
+  line, until the next take: what happened, what to do, and that Shift+Z
+  opens it anyway.
+  */
+  readonly silentTake: readonly string[] | undefined
 }
 
 /**
@@ -256,17 +262,18 @@ export const withoutLastWord = (name: string): string => {
 }
 
 /**
-What to say about a take with no sound in it. A take that is exactly zero
-all through on a Mac is what macOS records when the terminal hasn't been
-allowed to use the microphone, so that gets the setting to change.
+What to do about a take with no sound in it, the remedy first. A take that
+is exactly zero all through on a Mac is what macOS records when the
+terminal hasn't been allowed to use the microphone, so that gets the
+setting to change.
 */
 export const silentTakeAdvice = (
   data: Float32Array,
   platform: NodeJS.Platform = process.platform
 ): string =>
   platform === 'darwin' && data.every((sample) => sample === 0)
-    ? 'nothing came in, so allow your terminal in System Settings > Privacy & Security > Microphone and restart it'
-    : 'it is silent, so check the mic or try --input'
+    ? 'Allow your terminal in System Settings > Privacy & Security > Microphone, then quit and reopen the terminal: macOS sends silence until it is allowed.'
+    : 'Check that the mic is on and not muted, or try another recorder with --input.'
 
 /**
 How long a recording reads exactly zero from the start before tSampler says
@@ -458,6 +465,7 @@ export class Sampler {
     kind: 'hits',
     noteOverrides: NO_NOTES,
     loops: [],
+    silentTake: undefined,
   }
 
   private readonly listeners = new Set<() => void>()
@@ -467,6 +475,11 @@ export class Sampler {
   */
   private future: Snapshot[] = []
   private recording: Recording | undefined
+  /**
+  The last take, when it came in silent: Shift+Z on the Record screen
+  opens it anyway.
+  */
+  private quietTake: Take | undefined
   /**
   The recorder on its way up, so closing can wait for it and stop it.
   */
@@ -790,7 +803,15 @@ export class Sampler {
       }
 
       default: {
-        this.chop(action, type)
+        if (
+          action === 'wholeTake' &&
+          this.state.screen === 'record' &&
+          this.quietTake !== undefined
+        ) {
+          this.openQuietTake(this.quietTake)
+        } else {
+          this.chop(action, type)
+        }
       }
     }
   }
@@ -1225,6 +1246,27 @@ export class Sampler {
   }
 
   /**
+  Shift+Z after a silent take: open it whole, quiet as it is.
+  */
+  private openQuietTake(take: Take): void {
+    this.quietTake = undefined
+    this.loadTake(take, {
+      trim: { start: 0, end: take.data.length },
+      markers: [],
+      name: undefined,
+      folder: undefined,
+      dirty: true,
+      kind: 'hits',
+      noteOverrides: NO_NOTES,
+      loops: [],
+    })
+    this.set({
+      silentTake: undefined,
+      message: 'Opened the quiet take whole: N makes it louder',
+    })
+  }
+
+  /**
   Drop what was worked out for the take that was open.
   */
   private forgetTakeWork(): void {
@@ -1270,9 +1312,11 @@ export class Sampler {
     this.levels = { values: [], seconds: 0, dropped: 0 }
     this.stopWhenStarted = false
     this.heard = false
+    this.quietTake = undefined
     this.set({
       screen: 'record',
       playing: undefined,
+      silentTake: undefined,
       recording: {
         status: 'starting',
         seconds: 0,
@@ -1390,22 +1434,36 @@ export class Sampler {
       return
     }
 
+    const seconds = formatSeconds(data.length / take.sampleRate)
+    if (trim.end <= trim.start) {
+      // Nothing to cut: stay on Record, with what to do, until the next take.
+      // The take open before, if any, stays open.
+      this.quietTake = take
+      this.set({
+        recording: undefined,
+        message: undefined,
+        silentTake: [
+          `The take is silent: ${seconds} from ${recording.recorder}, and nothing to cut.`,
+          silentTakeAdvice(data, this.options.platform),
+          ...notes.map((note) => `${note[0]!.toUpperCase()}${note.slice(1)}.`),
+          'Enter records again. Shift+Z opens this take anyway.',
+        ],
+      })
+      return
+    }
+
     this.loadTake(take, {
       trim,
       markers: [],
       name: undefined,
       folder: undefined,
-      // A silent take has nothing to save, so leaving it loses nothing.
-      dirty: trim.end > trim.start,
+      dirty: true,
       kind: 'hits',
       noteOverrides: NO_NOTES,
       loops: [],
     })
-    const seconds = formatSeconds(data.length / take.sampleRate)
     notes.unshift(`Recorded ${seconds} with ${recording.recorder}`)
-    if (trim.end <= trim.start) {
-      notes.push(silentTakeAdvice(data, this.options.platform))
-    } else if (recording.maxPeak >= CLIP_LEVEL) {
+    if (recording.maxPeak >= CLIP_LEVEL) {
       notes.push('it clipped, so record a little quieter')
     }
 

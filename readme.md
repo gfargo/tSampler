@@ -49,7 +49,7 @@ Press `Enter` to start recording and `Enter` again to stop. The meter shows the 
 
 ![The Record screen while a take comes in](media/tsampler-recording.png)
 
-When you stop, tSampler trims the silence from both ends and opens the take on the Chop screen. `Tab` goes back and forth between the two screens, and the Record screen lists the sets you've saved.
+When you stop, tSampler trims the silence from both ends and opens the take on the Chop screen. A take with nothing in it but silence doesn't open: the Record screen says so, with what to do about it, until you record again, and `Shift+Z` opens the quiet take anyway. `Tab` goes back and forth between the two screens, and the Record screen lists the sets you've saved.
 
 ### Chopping
 

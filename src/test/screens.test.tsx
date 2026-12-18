@@ -12,7 +12,14 @@ import App, {
   stopHint,
 } from '../ui/app.js'
 import { PLAYHEAD, waveformRows, type Segment } from '../ui/waveform.js'
-import { delay, FakePlayer, hits, makeSampler, RATE } from './helpers.js'
+import {
+  delay,
+  FakePlayer,
+  FakeRecorder,
+  hits,
+  makeSampler,
+  RATE,
+} from './helpers.js'
 
 const strip = (text = '') => stripVTControlCharacters(text)
 const text = (segments: readonly Segment[]) =>
@@ -258,4 +265,33 @@ test('the line under a recording fits', (t) => {
 test('one slice is a slice', (t) => {
   t.is(slicesText(1), '1 slice')
   t.is(slicesText(3), '3 slices')
+})
+
+test('a silent take shows its advice in full, wrapped, at 80 and 50 columns', async (t) => {
+  for (const columns of [80, 50]) {
+    const { sampler, lastFrame, stdin, unmount } = renderApp(
+      { columns, rows: 24 },
+      {
+        recorder: new FakeRecorder(new Float32Array(RATE)),
+        platform: 'darwin',
+      }
+    )
+    stdin.write('\r')
+    // eslint-disable-next-line no-await-in-loop -- one size at a time
+    await delay(20)
+    stdin.write('\r')
+    // eslint-disable-next-line no-await-in-loop -- one size at a time
+    await delay(50)
+    const frame = strip(lastFrame())
+    t.is(sampler.getState().screen, 'record')
+    t.regex(frame, /! The take is silent/v)
+    // Nothing is cut short: the whole remedy is there, over a few lines.
+    t.regex(
+      frame.replaceAll(/\s+/gv, ' '),
+      /Allow your terminal in System Settings > Privacy & Security > Microphone, then quit and reopen the terminal/v
+    )
+    t.regex(frame, /Enter record {2}Shift\+Z open it/v)
+    t.notRegex(frame, /…/v)
+    unmount()
+  }
 })

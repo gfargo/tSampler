@@ -306,6 +306,10 @@ function RecordScreen({
     )
   }
 
+  if (state.silentTake !== undefined) {
+    return <SilentTake lines={state.silentTake} />
+  }
+
   const now = new Date()
   // Instructions, the gap and the title take five rows.
   const room = Math.max(1, height - 6)
@@ -352,6 +356,27 @@ function RecordScreen({
         )}
         {more > 0 ? <Text dimColor>{`  and ${more} more`}</Text> : null}
       </Box>
+    </Box>
+  )
+}
+
+/**
+What the Record screen says after a silent take, in full, wrapped rather
+than cut: what happened, the remedy, and the keys. It stays until the next
+take.
+*/
+function SilentTake({ lines }: { readonly lines: readonly string[] }) {
+  const [first, ...rest] = lines
+  return (
+    <Box flexDirection="column" marginTop={1}>
+      <Text bold color={color('error')}>
+        ! {first}
+      </Text>
+      {rest.map((line) => (
+        <Box key={line} marginTop={1}>
+          <Text>{line}</Text>
+        </Box>
+      ))}
     </Box>
   )
 }
@@ -737,6 +762,12 @@ const FOOTERS = {
     ['?', 'help', 0],
     ['Ctrl+C', 'quit', 1],
   ],
+  recordSilent: [
+    ['Enter', 'record', 0],
+    ['Shift+Z', 'open it', 1],
+    ['?', 'help', 0],
+    ['Ctrl+C', 'quit', 2],
+  ],
   recording: [
     ['Enter', 'stop', 0],
     ['?', 'help', 1],
@@ -788,6 +819,10 @@ export const footerKind = (state: SamplerState): FooterKind => {
 
   if (state.recording !== undefined) {
     return 'recording'
+  }
+
+  if (state.screen === 'record' && state.silentTake !== undefined) {
+    return 'recordSilent'
   }
 
   if (state.screen === 'record') {

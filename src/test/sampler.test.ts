@@ -722,7 +722,7 @@ test('a recorder that fails to start says why', async (t) => {
   )
 })
 
-test('a silent take says to check the mic', async (t) => {
+test('a silent take stays on Record with what to do, until the next take', async (t) => {
   const { sampler } = makeSampler({
     recorder: new FakeRecorder(new Float32Array(RATE)),
     platform: 'linux',
@@ -731,10 +731,26 @@ test('a silent take says to check the mic', async (t) => {
   await delay()
   sampler.act('record')
   await delay()
-  t.regex(sampler.getState().message!, /it is silent, so check the mic/v)
+  const state = sampler.getState()
+  t.is(state.screen, 'record')
+  t.is(state.take, undefined)
+  t.is(state.message, undefined)
+  t.regex(state.silentTake![0]!, /^The take is silent: 1\.00 s from fake/v)
+  t.regex(state.silentTake![1]!, /^Check that the mic is on/v)
+  t.regex(state.silentTake!.at(-1)!, /Shift\+Z opens this take anyway/v)
+  // Other keys leave it up.
+  sampler.act('right')
+  sampler.act('help')
+  sampler.act('help')
+  t.not(sampler.getState().silentTake, undefined)
+  // The next take takes it down.
+  sampler.act('record')
+  t.is(sampler.getState().silentTake, undefined)
+  await delay()
+  await sampler.close()
 })
 
-test('a silent take on a Mac points to the Microphone setting', async (t) => {
+test('a silent take on a Mac points to the Microphone setting first', async (t) => {
   const { sampler } = makeSampler({
     recorder: new FakeRecorder(new Float32Array(RATE)),
     platform: 'darwin',
@@ -744,9 +760,30 @@ test('a silent take on a Mac points to the Microphone setting', async (t) => {
   sampler.act('record')
   await delay()
   t.regex(
-    sampler.getState().message!,
-    /Privacy & Security > Microphone and restart it/v
+    sampler.getState().silentTake![1]!,
+    /^Allow your terminal in System Settings > Privacy & Security > Microphone, then quit and reopen/v
   )
+})
+
+test('Shift+Z opens a silent take anyway, whole', async (t) => {
+  const quiet = new Float32Array(RATE).fill(0.0001)
+  const { sampler } = makeSampler({ recorder: new FakeRecorder(quiet) })
+  sampler.setTake(take(), 'loop')
+  sampler.act('record')
+  await delay()
+  sampler.act('record')
+  await delay()
+  // The take open before stays open behind the advice.
+  t.is(sampler.getState().name, 'loop')
+  t.is(sampler.getState().screen, 'record')
+  sampler.act('wholeTake')
+  const state = sampler.getState()
+  t.is(state.screen, 'chop')
+  t.is(state.take!.data, quiet)
+  t.deepEqual(state.trim, { start: 0, end: RATE })
+  t.is(state.silentTake, undefined)
+  t.true(state.dirty)
+  t.regex(state.message!, /quiet take whole/v)
 })
 
 test('silentTakeAdvice tells a blocked Mac mic from a quiet one', (t) => {
@@ -756,11 +793,11 @@ test('silentTakeAdvice tells a blocked Mac mic from a quiet one', (t) => {
   )
   t.regex(
     silentTakeAdvice(new Float32Array(10).fill(0.0001), 'darwin'),
-    /check the mic or try --input/v
+    /try another recorder with --input/v
   )
   t.regex(
     silentTakeAdvice(new Float32Array(10), 'linux'),
-    /check the mic or try --input/v
+    /try another recorder with --input/v
   )
 })
 
@@ -958,9 +995,17 @@ test('a silent take has nothing to save and leaves without asking', async (t) =>
   t.false(sampler.getState().dirty)
   sampler.act('save')
   t.is(sampler.getState().saveName, undefined)
-  t.regex(sampler.getState().message!, /^Nothing to save: it’s silent/v)
+  t.regex(sampler.getState().message!, /^Record a take first/v)
   sampler.act('quit')
   t.is(quits(), 1)
+})
+
+test('a take trimmed to nothing has nothing to save', (t) => {
+  const { sampler } = makeSampler()
+  sampler.setTake({ data: new Float32Array(RATE), sampleRate: RATE })
+  sampler.act('save')
+  t.is(sampler.getState().saveName, undefined)
+  t.regex(sampler.getState().message!, /^Nothing to save: it’s silent/v)
 })
 
 test('a recording that brings nothing keeps the take that was open', async (t) => {
