@@ -544,11 +544,17 @@ function ChopScreen({
                   loopText(loops[current], rate),
                 ]
               : []),
-            {
-              text: `hits ${Math.round(state.sensitivity * 100)}%`,
-              style: { dim: true },
-              drop: 3,
-            },
+            // How sensitive T was, once it has cut this take; an
+            // instrument's slices aren't hits.
+            ...(state.cutAtHits && state.kind === 'hits'
+              ? [
+                  {
+                    text: `sensitivity ${Math.round(state.sensitivity * 100)}%`,
+                    style: { dim: true },
+                    drop: 3,
+                  },
+                ]
+              : []),
             ...(slice && state.levelSlices
               ? [
                   {

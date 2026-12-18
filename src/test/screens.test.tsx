@@ -347,3 +347,22 @@ test('the save folder is shortened to fit, home as ~', async (t) => {
   t.true(cellWidth(line) <= 60)
   unmount()
 })
+
+test('the status line says the sensitivity only once T has cut, and never for an instrument', async (t) => {
+  const { sampler, lastFrame, stdin, unmount } = renderApp({
+    columns: 100,
+    rows: 24,
+  })
+  sampler.setTake({ data: hits([0.5, 1, 1.5]), sampleRate: RATE })
+  await delay(20)
+  stdin.write('e')
+  await delay(20)
+  t.notRegex(strip(lastFrame()), /sensitivity|hits \d/v)
+  stdin.write('t')
+  await delay(20)
+  t.regex(strip(lastFrame()), /sensitivity 50%/v)
+  stdin.write('k')
+  await delay(20)
+  t.notRegex(strip(lastFrame()), /sensitivity/v)
+  unmount()
+})

@@ -105,6 +105,11 @@ export type SamplerState = {
   */
   readonly sensitivity: number
   /**
+  Whether T (or , and .) has cut this take at its hits, so the status line
+  says how sensitive that was.
+  */
+  readonly cutAtHits: boolean
+  /**
   The set this take was opened from or saved as.
   */
   readonly name: string | undefined
@@ -462,6 +467,7 @@ export class Sampler {
     cursor: 0,
     view: EMPTY,
     sensitivity: 0.5,
+    cutAtHits: false,
     name: undefined,
     folder: undefined,
     dirty: false,
@@ -1307,6 +1313,7 @@ export class Sampler {
       loops,
       playing: undefined,
       saveName: undefined,
+      cutAtHits: false,
     })
   }
 
@@ -1781,6 +1788,7 @@ export class Sampler {
       this.onsets.set(key, markers)
     }
 
+    this.set({ cutAtHits: true })
     const percent = Math.round(sensitivity * 100)
     if (markers.length === 0) {
       this.change(
