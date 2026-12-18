@@ -1232,9 +1232,24 @@ export class Sampler {
   brought back after it.
   */
   private change(changes: Partial<Snapshot>, message: string): void {
-    remember(this.history, this.snapshot())
+    const before = this.snapshot()
+    remember(this.history, before)
     this.future = []
-    this.set({ ...changes, dirty: true, message })
+    const after = { ...before, ...changes }
+    // A loop shows, and is saved, only whole inside one slice: say so when
+    // a cut through it, or two slices joined, hides one.
+    const hidden =
+      after.kind === 'instrument' && changes.loops === undefined
+        ? shownLoops(before) - shownLoops(after)
+        : 0
+    this.set({
+      ...changes,
+      dirty: true,
+      message:
+        hidden > 0
+          ? `${message}; ${hidden === 1 ? 'a loop is' : `${hidden} loops are`} hidden, as a slice keeps one whole loop (Backspace takes it back)`
+          : message,
+    })
   }
 
   private snapshot(): Snapshot {
@@ -2492,6 +2507,14 @@ const remember = (stack: Snapshot[], snapshot: Snapshot): void => {
 The keys that ask before they act, each its own question.
 */
 const QUESTIONS = new Set<Action>(['record', 'open', 'quit', 'clear'])
+
+/**
+How many slices show a loop: each shows the first loop wholly inside it.
+*/
+const shownLoops = ({ trim, markers, loops }: Snapshot): number =>
+  loops.length === 0
+    ? 0
+    : slicesOf(trim, markers).filter((slice) => loopIn(loops, slice)).length
 
 const SNAPSHOT_KEYS = [
   'trim',
