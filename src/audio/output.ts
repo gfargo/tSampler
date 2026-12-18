@@ -7,11 +7,7 @@ import {
   type StreamPlayer,
 } from '@gfargo/tsoundkit/players'
 import { FxSend } from '@gfargo/tsoundkit/fx-link'
-import {
-  installHint,
-  openStream,
-  type AudioStream,
-} from '@gfargo/tsoundkit/stream'
+import { AudioStream, installHint, openStream } from '@gfargo/tsoundkit/stream'
 import { SlicePlayer } from './player.js'
 
 export const APP_NAME = 'tSampler'
@@ -41,6 +37,38 @@ export const silentOutput = (sampleRate = SAMPLE_RATE): Output => ({
     // Nothing to close.
   },
 })
+
+/**
+No sound, but tFx still gets the player: a stream with nowhere to write
+keeps time and renders through the FxSend, as in the other apps.
+*/
+const silentSendOutput = (): Output => {
+  const player = new SlicePlayer(SAMPLE_RATE)
+  const send = new FxSend(player, {
+    app: 'tsampler',
+    sampleRate: SAMPLE_RATE,
+    channels: 2,
+  })
+  const stream = new AudioStream({
+    sampleRate: SAMPLE_RATE,
+    channels: 2,
+    sinkLatency: 0,
+    name: 'none',
+    renderer: send,
+    sink: undefined,
+  })
+  send.heardFrame = () => stream.heardFrame()
+  return {
+    kind: 'silent',
+    name: 'none',
+    player,
+    latency: 0,
+    close() {
+      send.close()
+      stream.close()
+    },
+  }
+}
 
 export type OpenOutputOptions = {
   /**
@@ -87,7 +115,7 @@ export const openOutput = async ({
   onChange,
 }: OpenOutputOptions = {}): Promise<OpenedOutput> => {
   if (prefer === 'none' || prefer === 'off') {
-    return { output: silentOutput() }
+    return { output: fx ? silentSendOutput() : silentOutput() }
   }
 
   const known = streamPlayers(platform, APP_NAME)
