@@ -46,6 +46,7 @@ import {
   layoutHelp,
   Text,
   turnHelpPage,
+  wrapText,
 } from '@gfargo/tsoundkit/ink'
 import {
   CLIP_LEVEL,
@@ -312,7 +313,7 @@ function RecordScreen({
   }
 
   if (state.silentTake !== undefined) {
-    return <SilentTake lines={state.silentTake} />
+    return <SilentTake lines={state.silentTake} width={width} />
   }
 
   const now = new Date()
@@ -374,16 +375,26 @@ What the Record screen says after a silent take, in full, wrapped rather
 than cut: what happened, the remedy, and the keys. It stays until the next
 take.
 */
-function SilentTake({ lines }: { readonly lines: readonly string[] }) {
-  const [first, ...rest] = lines
+function SilentTake({
+  lines,
+  width,
+}: {
+  readonly lines: readonly string[]
+  readonly width: number
+}) {
+  const [first = '', ...rest] = lines
   return (
     <Box flexDirection="column" marginTop={1}>
-      <Text bold color={color('error')}>
-        ! {first}
-      </Text>
-      {rest.map((line) => (
-        <Box key={line} marginTop={1}>
-          <Text>{line}</Text>
+      {wrapText(`! ${first}`, width).map((line) => (
+        <Text key={line} bold color={color('error')}>
+          {line}
+        </Text>
+      ))}
+      {rest.map((paragraph) => (
+        <Box key={paragraph} flexDirection="column" marginTop={1}>
+          {wrapText(paragraph, width).map((line) => (
+            <Text key={line}>{line}</Text>
+          ))}
         </Box>
       ))}
     </Box>
