@@ -96,23 +96,47 @@ test('/ shows every key too, and closes them again', async (t) => {
   unmount()
 })
 
-test('the help pages on Page Up and Page Down only, not the arrows', async (t) => {
+test('the help turns its pages on the arrows and Page Up/Down, and names them', async (t) => {
   const { lastFrame, stdin, sampler, unmount } = renderApp({
     columns: 100,
     rows: 16,
   })
+  sampler.setTake({ data: hits([0.5, 1, 1.5]), sampleRate: RATE })
+  await delay(20)
+  const { cursor } = sampler.getState()
   stdin.write('?')
   await delay(20)
   const first = strip(lastFrame())
-  t.regex(first, /PgDn/v)
-  t.notRegex(first, /↓/v)
+  t.regex(first, /tSampler {2}Help/v)
+  t.regex(first, /PgUp PgDn turn pages {2}\? or Esc closes help/v)
   stdin.write('\u{1B}[B')
+  await delay(20)
+  const second = strip(lastFrame())
+  t.not(second, first)
+  // The arrow turned the page; nothing behind the help moved.
+  t.is(sampler.getState().cursor, cursor)
+  stdin.write('\u{1B}[5~')
   await delay(20)
   t.is(strip(lastFrame()), first)
   stdin.write('\u{1B}[6~')
   await delay(20)
-  t.not(strip(lastFrame()), first)
+  t.is(strip(lastFrame()), second)
   t.true(sampler.getState().showHelp)
+  unmount()
+})
+
+test('Enter stops a recording with the help open, and closes the help', async (t) => {
+  const { stdin, sampler, unmount } = renderApp()
+  stdin.write('\r')
+  await delay(20)
+  stdin.write('?')
+  await delay(20)
+  t.true(sampler.getState().showHelp)
+  stdin.write('\r')
+  await delay(50)
+  t.is(sampler.getState().recording, undefined)
+  t.false(sampler.getState().showHelp)
+  t.is(sampler.getState().screen, 'chop')
   unmount()
 })
 

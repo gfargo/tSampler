@@ -18,10 +18,12 @@ import { CannotSuspendError, suspendToShell } from '@gfargo/tsoundkit/terminal'
 import {
   Box,
   HelpScreen,
+  helpFooterText,
+  helpOwnsKey,
   helpPageStep,
   layoutHelp,
-  type HelpPageKeys,
   Text,
+  turnHelpPage,
 } from '@gfargo/tsoundkit/ink'
 import {
   CLIP_LEVEL,
@@ -665,44 +667,6 @@ const loopText = (loop: Range | undefined, rate: number): Part =>
       }
 
 /**
-The keys the help's page line names: the arrows move the note and the cursor
-here, so only Page Up and Page Down turn the pages.
-*/
-const HELP_PAGE_KEYS: HelpPageKeys = ['PgUp', 'PgDn']
-
-/**
-Every key, on as many pages as the height needs, turned with Page Up and
-Page Down only.
-*/
-function Help({ width, height }: { width: number; height: number }) {
-  const pages = layoutHelp(HELP_SECTIONS, { width, height }).pages.length
-  const [page, setPage] = useState(0)
-  useInput(
-    (_input, key) => {
-      const step = key.pageUp || key.pageDown ? helpPageStep(key) : 0
-      if (step !== 0) {
-        // The window may have grown since, leaving fewer pages.
-        setPage((previous) =>
-          Math.max(0, Math.min(pages - 1, Math.min(previous, pages - 1) + step))
-        )
-      }
-    },
-    { isActive: pages > 1 }
-  )
-
-  return (
-    <HelpScreen
-      sections={HELP_SECTIONS}
-      width={width}
-      height={height}
-      keyColor="cyan"
-      page={page}
-      pageKeys={HELP_PAGE_KEYS}
-    />
-  )
-}
-
-/**
 A key in the footer: the keys, what they do, and how soon the hint goes
 when the window is narrow (higher goes first; 0 always stays).
 */
@@ -753,10 +717,6 @@ const FOOTERS = {
     ['Enter', 'open', 0],
     ['Esc', 'back', 1],
   ],
-  help: [
-    ['? or Esc', 'close', 0],
-    ['Ctrl+C', 'quit', 1],
-  ],
   naming: [
     ['Enter', 'save', 0],
     ['Esc', 'cancel', 0],
@@ -773,10 +733,6 @@ Which keys the footer shows for what is on the screen.
 export const footerKind = (state: SamplerState): FooterKind => {
   if (state.saveName !== undefined) {
     return 'naming'
-  }
-
-  if (state.showHelp) {
-    return 'help'
   }
 
   if (state.recording !== undefined) {
@@ -852,6 +808,11 @@ export default function App({
 
   // The start-up notice (no recorder, no sound) stays until the first key.
   const [showNotice, setShowNotice] = useState(notice !== undefined)
+  // The header, the message and the footer take a row each.
+  const body = rows - 3
+  const helpPages = layoutHelp(HELP_SECTIONS, { width: inner, height: body })
+    .pages.length
+  const [helpPage, setHelpPage] = useState(0)
 
   useInput((input, key) => {
     setShowNotice(false)
@@ -882,6 +843,14 @@ export default function App({
         continue
       }
 
+      // While the help is open its page keys turn its pages, and nothing
+      // behind it acts on them.
+      if (sampler.getState().showHelp && helpOwnsKey(characterKey, helpPages)) {
+        const step = helpPageStep(characterKey)
+        setHelpPage((page) => turnHelpPage(page, step, helpPages))
+        continue
+      }
+
       if (character === 'z' && characterKey.ctrl) {
         suspendToShell(suspendTerminal).catch((error: unknown) => {
           console.error(
@@ -898,6 +867,11 @@ export default function App({
         characterKey,
         sampler.getState().screen
       )
+      if (action === 'help') {
+        // The help opens on its first page.
+        setHelpPage(0)
+      }
+
       if (action !== undefined) {
         sampler.act(action)
       }
@@ -922,11 +896,17 @@ export default function App({
     chop: 'Chop',
     open: 'Load',
   }
-  // The header, the message and the footer take a row each.
-  const body = rows - 3
   let main: React.ReactNode
   if (state.showHelp) {
-    main = <Help width={inner} height={body} />
+    main = (
+      <HelpScreen
+        sections={HELP_SECTIONS}
+        width={inner}
+        height={body}
+        keyColor="cyan"
+        page={turnHelpPage(helpPage, 0, helpPages)}
+      />
+    )
   } else if (state.screen === 'chop' && state.take) {
     main = (
       <ChopScreen state={state} sampler={sampler} width={inner} height={body} />
@@ -976,7 +956,7 @@ export default function App({
 
   const header = fitHeader(
     {
-      screen: screenName[state.screen],
+      screen: state.showHelp ? 'Help' : screenName[state.screen],
       name: state.take ? (state.name ?? 'new take') : undefined,
       instrument: state.kind === 'instrument',
       dirty: state.dirty,
@@ -993,7 +973,7 @@ export default function App({
             tSampler
           </Text>
           {'  '}
-          <Text bold>{screenName[state.screen]}</Text>
+          <Text bold>{state.showHelp ? 'Help' : screenName[state.screen]}</Text>
           {header.name === undefined ? null : (
             <>
               {'  '}
@@ -1015,11 +995,13 @@ export default function App({
       </Box>
       {message}
       <Text dimColor wrap="truncate">
-        {footerText(
-          footerKind(state),
-          inner,
-          state.sets.length === 0 ? ['L or `'] : []
-        )}
+        {state.showHelp && state.saveName === undefined
+          ? helpFooterText(helpPages)
+          : footerText(
+              footerKind(state),
+              inner,
+              state.sets.length === 0 ? ['L or `'] : []
+            )}
       </Text>
     </Box>
   )

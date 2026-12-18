@@ -127,7 +127,6 @@ test('every footer that names the help says ? help', (t) => {
     'recording',
     'chop',
     'open',
-    'help',
     'naming',
   ] as const) {
     t.notRegex(footerText(kind, 200), /keys/v)
@@ -138,7 +137,6 @@ test('the footer follows what is on the screen', (t) => {
   const { sampler } = makeSampler()
   const state = sampler.getState()
   t.is(footerKind(state), 'record')
-  t.is(footerKind({ ...state, showHelp: true }), 'help')
   t.is(footerKind({ ...state, saveName: 'x' }), 'naming')
   t.is(
     footerKind({

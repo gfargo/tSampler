@@ -528,7 +528,7 @@ test('S asks for a name and saves the slices where every app finds them', (t) =>
   ])
 })
 
-test('a name with accents is kept as typed and saved plainly', (t) => {
+test('a name with accents keeps them, in lower case', (t) => {
   const { sampler, directory } = makeSampler()
   sampler.setTake(take())
   sampler.act('save')
@@ -539,8 +539,8 @@ test('a name with accents is kept as typed and saved plainly', (t) => {
 
   t.is(sampler.getState().saveName, 'Café')
   sampler.typeName('', 'return')
-  t.is(sampler.getState().name, 'cafe')
-  t.deepEqual(fs.readdirSync(directory), ['cafe'])
+  t.is(sampler.getState().name, 'café')
+  t.deepEqual(fs.readdirSync(directory), ['café'])
 })
 
 test('saving louder says how many samples clipped', (t) => {

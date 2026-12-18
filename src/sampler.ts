@@ -653,9 +653,16 @@ export class Sampler {
       this.evenStep = -1
     }
 
-    // The help covers the screen, so other keys wait until it closes.
-    if (this.state.showHelp && !WHILE_HELP.has(action)) {
+    // The help covers the screen, so other keys wait until it closes. Enter
+    // still stops a recording, and closes the help to show the take.
+    const stopsRecording =
+      action === 'record' && this.state.recording !== undefined
+    if (!stopsRecording && this.state.showHelp && !WHILE_HELP.has(action)) {
       return
+    }
+
+    if (stopsRecording && this.state.showHelp) {
+      this.set({ showHelp: false })
     }
 
     if (this.state.recording !== undefined && !WHILE_RECORDING.has(action)) {

@@ -88,10 +88,10 @@ A new take opens as one slice. Cut it up with `T` (at every hit), `E` (into equa
 | `Tab`                  | Switch between Record and Chop                              |
 | `Esc`                  | Stop the sound, or go back                                  |
 | `?` (or `/`)           | Show every key                                              |
-| `PgUp` / `PgDn`        | Turn the help's pages (the arrows keep their own jobs)      |
+| `↑` `↓`, `PgUp` `PgDn` | Turn the help's pages while it is open                      |
 | `Ctrl+Z` / `Ctrl+C`    | Suspend / quit                                              |
 
-If you try to record, load or quit with slices you haven't saved, or quit while recording, tSampler asks first: press the same key again to go on, or `S` to save. While a take is coming in, only `Enter` (to stop), `Esc`, `?` (or `/`) and `Ctrl+C` do anything.
+If you try to record, load or quit with slices you haven't saved, or quit while recording, tSampler asks first: press the same key again to go on, or `S` to save. While a take is coming in, only `Enter` (to stop), `Esc`, `?` (or `/`) and `Ctrl+C` do anything. While the help is open, keys behind it wait until it closes, except `Enter`, which still stops a recording.
 
 ### Hits and instruments
 
