@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.7.1](https://github.com/gfargo/tSampler/compare/v0.7.0...v0.7.1) (2026-12-18)
+
+
+### 🐞 Bug Fixes
+
+* move to tSoundKit 0.23.1 and save sets without blocking ([#45](https://github.com/gfargo/tSampler/issues/45)) ([0aacae0](https://github.com/gfargo/tSampler/commit/0aacae05ceef25724e44951a415d5e7bb1edcd11))
+
 ## [0.7.0](https://github.com/gfargo/tSampler/compare/v0.6.0...v0.7.0) (2026-12-18)
 
 
