@@ -2,6 +2,7 @@ import { stripVTControlCharacters } from 'node:util'
 import test from 'ava'
 import { render } from 'ink-testing-library'
 import React from 'react'
+import type { fxPart } from '@gfargo/tsoundkit/header'
 import App, { MIN_COLUMNS, MIN_ROWS } from '../ui/app.js'
 import {
   columnOf,
@@ -10,6 +11,8 @@ import {
   waveformRows,
 } from '../ui/waveform.js'
 import { delay, hits, makeSampler, RATE, tones } from './helpers.js'
+
+type HubState = NonNullable<Parameters<typeof fxPart>[0]>
 
 const strip = (text = '') => stripVTControlCharacters(text)
 
@@ -22,7 +25,6 @@ const renderApp = (
     <App
       soundOn
       sampler={made.sampler}
-      outputName="pacat"
       directory={made.directory}
       size={size ?? { columns: 80, rows: 24 }}
     />
@@ -35,7 +37,8 @@ test('it opens on the Record screen', (t) => {
   const frame = strip(lastFrame())
   t.regex(frame, /tSampler {2}Record/v)
   t.regex(frame, /Press Enter to record from the mic/v)
-  t.regex(frame, /sound: pacat/v)
+  // A working player is the usual: the header doesn't name it.
+  t.notRegex(frame, /sound/v)
   t.regex(frame, /None yet\. S saves slices to /v)
   unmount()
 })
@@ -47,7 +50,7 @@ test('a take shows as a wave with numbered slices', async (t) => {
   stdin.write('t')
   await delay(20)
   const frame = strip(lastFrame())
-  t.regex(frame, /Chop {2}loop \(not saved\)/v)
+  t.regex(frame, /Chop {2}loop {2}\(not saved\)/v)
   t.regex(frame, /▼1.+▼2.+▼3/v)
   t.regex(frame, /█/v)
   t.regex(
@@ -278,7 +281,7 @@ test('an instrument shows the note of the slice under the cursor', async (t) => 
   stdin.write('k')
   await delay(20)
   let frame = strip(lastFrame())
-  t.regex(frame, /Chop {2}chord · instrument \(not saved\)/v)
+  t.regex(frame, /Chop {2}chord {2}instrument {2}\(not saved\)/v)
   t.regex(frame, /Slice 1 of 3 {2}· .+ {2}· {2}note A3/v)
   stdin.write(']')
   await delay(20)
@@ -343,7 +346,6 @@ test('the saved sets say which are instruments', async (t) => {
     <App
       soundOn
       sampler={made.sampler}
-      outputName="pacat"
       directory={made.directory}
       size={{ columns: 80, rows: 24 }}
     />
@@ -397,7 +399,6 @@ test('the Load screen marks the chosen set', async (t) => {
     <App
       soundOn
       sampler={made.sampler}
-      outputName="pacat"
       directory={made.directory}
       size={{ columns: 80, rows: 24 }}
     />
@@ -418,25 +419,71 @@ test('the Load screen marks the chosen set', async (t) => {
   unmount()
 })
 
-test('the start-up notice stays until the first key', async (t) => {
+test('a start-up problem stays until Esc, and the help lists it again', async (t) => {
   const made = makeSampler()
+  made.sampler.problems.problem('No recorder is installed', { id: 'recorder' })
   const { lastFrame, stdin, unmount } = render(
     <App
       sampler={made.sampler}
       soundOn={false}
-      outputName="none"
       directory={made.directory}
-      notice="No recorder is installed"
       size={{ columns: 80, rows: 24 }}
     />
   )
   let frame = strip(lastFrame())
-  t.regex(frame, /No recorder is installed/v)
+  t.regex(frame, /! No recorder is installed/v)
   t.regex(frame, /sound: off/v)
-  stdin.write('?')
+  // Other keys leave it.
+  stdin.write('q')
   await delay(20)
+  t.regex(strip(lastFrame()), /! No recorder is installed/v)
+  stdin.write('\u{1B}')
+  await delay(80)
   frame = strip(lastFrame())
   t.notRegex(frame, /No recorder is installed/v)
+  stdin.write('?')
+  await delay(20)
+  // On the help's last page, under the keys.
+  stdin.write('\u{1B}[6~')
+  await delay(20)
+  stdin.write('\u{1B}[6~')
+  await delay(20)
+  t.regex(strip(lastFrame()), /! No recorder is installed/v)
+  unmount()
+})
+
+test('the header says → tFx only while tFx plays the sound', async (t) => {
+  const made = makeSampler()
+  let listener: ((state: HubState | undefined) => void) | undefined
+  const send = {
+    state: undefined as HubState | undefined,
+    onStateChange(each: (state: HubState | undefined) => void) {
+      listener = each
+      return () => {
+        listener = undefined
+      }
+    },
+  }
+  const { lastFrame, unmount } = render(
+    <App
+      soundOn
+      sends
+      send={send}
+      sampler={made.sampler}
+      directory={made.directory}
+      size={{ columns: 80, rows: 24 }}
+    />
+  )
+  // --output none and no tFx: nothing is heard.
+  let header = strip(lastFrame()).split('\n', 1)[0]!
+  t.regex(header, /sound: off/v)
+  t.notRegex(header, /tFx/v)
+  send.state = { type: 'state', strip: 'tSampler', look: 'Dub', delay: 0 }
+  listener?.(send.state)
+  await delay(20)
+  header = strip(lastFrame()).split('\n', 1)[0]!
+  t.regex(header, /→ tFx Dub/v)
+  t.notRegex(header, /sound: off/v)
   unmount()
 })
 

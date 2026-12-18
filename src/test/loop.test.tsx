@@ -443,7 +443,6 @@ const renderApp = (columns: number, rows: number) => {
     <App
       soundOn
       sampler={made.sampler}
-      outputName="pacat"
       directory={made.directory}
       size={{ columns, rows }}
     />

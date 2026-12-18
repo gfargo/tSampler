@@ -29,7 +29,7 @@ import {
 } from '@gfargo/tsoundkit/slices'
 import meow from 'meow'
 import React from 'react'
-import { APP_NAME, openOutput, playsSound, soundLabel } from './audio/output.js'
+import { APP_NAME, openOutput, playsSound } from './audio/output.js'
 import { FLAGS } from './flags.js'
 import { Sampler } from './sampler.js'
 import App from './ui/app.js'
@@ -175,9 +175,12 @@ if (flags.recordCommand !== undefined) {
   chosen = known.filter((recorder) => recorder.name === flags.input)
 }
 
-const notices: string[] = []
+const problems: Array<{ id: string; text: string }> = []
 if (chosen.every((recorder) => !isOnPath(recorder.command))) {
-  notices.push('Can’t record: no recorder installed (see --help)')
+  problems.push({
+    id: 'recorder',
+    text: 'Can’t record: no recorder installed (see --help)',
+  })
 }
 
 const opening = cli.input[0]
@@ -200,7 +203,7 @@ const { output, problem: soundProblem } = await openOutput({
   fx: flags.fx,
 })
 if (soundProblem !== undefined) {
-  notices.push(soundProblem)
+  problems.push({ id: 'sound', text: soundProblem })
 }
 
 // The screen, once it is open, for Ctrl+C to close.
@@ -223,6 +226,11 @@ const sampler = new Sampler({
     opened.screen?.unmount()
   },
 })
+
+// They stay on the message line until Esc, and the help lists them again.
+for (const { id, text } of problems) {
+  sampler.problems.problem(text, { id })
+}
 
 if (opening !== undefined) {
   const folder = setFolder(opening)
@@ -258,10 +266,12 @@ if (process.stdin.isTTY) {
 opened.screen = render(
   <App
     sampler={sampler}
-    outputName={soundLabel(output)}
     soundOn={playsSound(output)}
+    player={output.name}
+    noPlayer={output.kind === 'silent' && soundProblem !== undefined}
+    sends={output.kind === 'silent' && output.sends === true}
+    send={output.send}
     directory={directory}
-    notice={notices.length > 0 ? notices.join(' ') : undefined}
   />,
   {
     alternateScreen: true,

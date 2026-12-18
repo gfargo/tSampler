@@ -2,10 +2,11 @@ import { stripVTControlCharacters } from 'node:util'
 import test from 'ava'
 import { render } from 'ink-testing-library'
 import React from 'react'
+import { fitHeader, type HeaderPart } from '@gfargo/tsoundkit/header'
 import { slicesText } from '../sampler.js'
 import App, {
   cutHint,
-  fitHeader,
+  headerPartsOf,
   footerKind,
   footerText,
   stopHint,
@@ -28,7 +29,6 @@ const renderApp = (
     <App
       soundOn
       sampler={made.sampler}
-      outputName="pacat"
       directory={made.directory}
       size={size ?? { columns: 80, rows: 24 }}
     />
@@ -179,38 +179,28 @@ test('the hint to cut fits the window, keys in bold', (t) => {
   )
 })
 
-test('the header leaves out the sound, then the kind, then cuts the name', (t) => {
+test('the header shows only the unusual, and keeps a problem over the kind and name', (t) => {
   const header = {
     screen: 'Chop',
     name: 'take-20261215-0057kick',
     instrument: true,
     dirty: true,
-    sound: 'sound: pacat',
     soundOn: true,
   }
-  t.deepEqual(fitHeader(header, 78), {
-    name: header.name,
-    instrument: true,
-    sound: true,
-  })
-  t.deepEqual(fitHeader(header, 70), {
-    name: header.name,
-    instrument: true,
-    sound: false,
-  })
-  t.deepEqual(fitHeader(header, 58), {
-    name: header.name,
-    instrument: false,
-    sound: false,
-  })
-  const narrow = fitHeader(header, 40)
-  t.is(narrow.name, 'take-202612…')
-  // "tSampler  Chop  " and " (not saved)" stay whole.
-  t.is(16 + [...narrow.name!].length + 12, 40)
-  // Sound that is off is worth the room.
-  t.true(
-    fitHeader({ ...header, sound: 'sound: off', soundOn: false }, 48).sound
+  const shown = (width: number, changes: Partial<typeof header> = {}) =>
+    fitHeader(headerPartsOf({ ...header, ...changes }), width)
+      .map((part: HeaderPart) => part.text)
+      .join('  ')
+  t.is(
+    shown(78),
+    'tSampler  Chop  take-20261215-0057kick  instrument  (not saved)'
   )
+  t.is(shown(52), 'tSampler  Chop  take-20261215-0057kick  (not saved)')
+  t.is(shown(40), 'tSampler  Chop  take-202612…  (not saved)')
+  // Sound that is off is a problem: it stays, the kind goes first.
+  const off = shown(60, { soundOn: false })
+  t.regex(off, /sound: off/v)
+  t.notRegex(off, /instrument/v)
 })
 
 test('a narrow header is never cut mid-word', async (t) => {
@@ -225,7 +215,7 @@ test('a narrow header is never cut mid-word', async (t) => {
   stdin.write('k')
   await delay(20)
   const header = strip(lastFrame()).split('\n', 1)[0]!
-  t.regex(header, /Chop {2}drum-loop · instrument \(not saved\)/v)
+  t.regex(header, /Chop {2}drum-loop {2}instrument {2}\(not saved\)/v)
   t.notRegex(header, /sound/v)
   unmount()
 })

@@ -17,13 +17,24 @@ import {
 import { suspendToShell } from '@gfargo/tsoundkit/terminal'
 import { color, ink } from '@gfargo/tsoundkit/theme'
 import {
+  fxPart,
+  headerParts,
+  soundPart,
+  type HeaderPart,
+} from '@gfargo/tsoundkit/header'
+import { truncateCells } from '@gfargo/tsoundkit/text'
+import {
   isTooSmall,
   TooSmallScreen,
   tooSmallAllows,
 } from '@gfargo/tsoundkit/too-small'
 import {
   Box,
+  HeaderLine,
   HelpScreen,
+  MessageLine,
+  useFxState,
+  useMessages,
   helpFooterText,
   helpOwnsKey,
   helpPageStep,
@@ -54,19 +65,48 @@ export const MIN_ROWS = 16
 const MINIMUM = { columns: MIN_COLUMNS, rows: MIN_ROWS }
 
 /**
+The state tFx gives for this app's strip. tSoundKit doesn't export its
+`HubState` type, so it is read off `fxPart`.
+*/
+type HubState = NonNullable<Parameters<typeof fxPart>[0]>
+
+/**
+What the header reads tFx's state from: tSoundKit's FxSend.
+*/
+type FxStateSource = Parameters<typeof useFxState>[0]
+
+/**
 How often the meter and the playhead move, in ms.
 */
 export const TICK_MS = 40
 
 export type AppProps = {
   readonly sampler: Sampler
-  readonly outputName: string
+  /**
+  Whether the sampler plays at all: through a player, or into tFx.
+  */
   readonly soundOn: boolean
+  /**
+  The player's name, for the header when it plays with loose timing.
+  */
+  readonly player?: string
+  /**
+  No player was found, so there is no sound.
+  */
+  readonly noPlayer?: boolean
+  /**
+  The sound goes only to tFx (`--output none`), so it is heard only while
+  tFx runs.
+  */
+  readonly sends?: boolean
+  /**
+  The link to tFx, for the header's "→ tFx" part.
+  */
+  readonly send?: FxStateSource
   /**
   Where slice sets are saved, for the Record screen.
   */
   readonly directory: string
-  readonly notice?: string
   /**
   For tests: the window size.
   */
@@ -555,50 +595,54 @@ export const cutHint = (width: number): Segment[] => {
 }
 
 /**
-What the header shows in `width`: the sound output goes first when it is
-on, then the kind, then the name is cut short, so the screen's name and
-whether the take is saved always show.
+The header's parts: the app, the screen, the take's name and kind and
+whether it is saved, then only what is unusual (tSoundKit's header rules):
+no sound, and "→ tFx" while tFx plays the sound. The sound part is a
+problem and never dropped; the tFx part drops first, then the kind, and
+the name takes a short form before the line is cut.
 */
-export const fitHeader = (
-  header: {
-    readonly screen: string
-    readonly name: string | undefined
-    readonly instrument: boolean
-    readonly dirty: boolean
-    readonly sound: string
-    readonly soundOn: boolean
-  },
-  width: number
-): { name: string | undefined; instrument: boolean; sound: boolean } => {
-  const { screen, name, dirty, soundOn } = header
-  let { instrument } = header
-  let sound = true
-  const length = (shownName: string | undefined) =>
-    'tSampler  '.length +
-    screen.length +
-    (shownName === undefined
-      ? 0
-      : 2 +
-        [...shownName].length +
-        (instrument ? ' · instrument'.length : 0) +
-        (dirty ? ' (not saved)'.length : 0)) +
-    (sound ? 1 + header.sound.length : 0)
-  if (soundOn && length(name) > width) {
-    sound = false
-  }
-
-  if (length(name) > width) {
-    instrument = false
-  }
-
-  let shown = name
-  if (name !== undefined && length(name) > width) {
-    const room = Math.max(1, [...name].length - (length(name) - width) - 1)
-    shown = `${[...name].slice(0, room).join('')}…`
-  }
-
-  return { name: shown, instrument, sound }
-}
+export const headerPartsOf = ({
+  screen,
+  name,
+  instrument,
+  dirty,
+  soundOn,
+  player = 'player',
+  noPlayer,
+  sends,
+  fx,
+}: {
+  readonly screen: string
+  readonly name: string | undefined
+  readonly instrument: boolean
+  readonly dirty: boolean
+  readonly soundOn: boolean
+  readonly player?: string
+  readonly noPlayer?: boolean
+  /**
+  The sound goes only to tFx, as with `--output none`.
+  */
+  readonly sends?: boolean
+  readonly fx?: HubState
+}): HeaderPart[] =>
+  headerParts([
+    { text: 'tSampler', bold: true, color: ink('cyan') },
+    { text: screen, bold: true },
+    name !== undefined && {
+      text: name,
+      short: truncateCells(name, 12),
+      shorten: 1,
+    },
+    name !== undefined &&
+      instrument && { text: 'instrument', dim: true, drop: 2 },
+    name !== undefined && dirty && { text: '(not saved)', color: 'wait' },
+    soundPart({
+      player,
+      noPlayer,
+      off: !noPlayer && (!soundOn || (sends === true && fx === undefined)),
+    }),
+    fxPart(fx),
+  ])
 
 /**
 A part of a status line. Parts with a higher `drop` go first when the line
@@ -806,10 +850,12 @@ const typeKey = (sampler: Sampler, character: string, key: Key): void => {
 
 export default function App({
   sampler,
-  outputName,
   soundOn,
+  player,
+  noPlayer,
+  sends,
+  send,
   directory,
-  notice,
   size,
 }: AppProps) {
   const state = useSyncExternalStore(sampler.subscribe, sampler.getState)
@@ -832,12 +878,17 @@ export default function App({
     }
   }, [sampler])
 
-  // The start-up notice (no recorder, no sound) stays until the first key.
-  const [showNotice, setShowNotice] = useState(notice !== undefined)
+  const problem = useMessages(sampler.problems)
+  const fx = useFxState(send)
   // The header, the message and the footer take a row each.
   const body = rows - 3
-  const helpPages = layoutHelp(HELP_SECTIONS, { width: inner, height: body })
-    .pages.length
+  // The problems from start-up are listed again under the keys.
+  const helpNotes = sampler.problems.recall()
+  const helpPages = layoutHelp(HELP_SECTIONS, {
+    width: inner,
+    height: body,
+    notes: helpNotes,
+  }).pages.length
   const [helpPage, setHelpPage] = useState(0)
 
   const tooSmall = isTooSmall({ columns, rows }, MINIMUM)
@@ -890,7 +941,6 @@ export default function App({
   }
 
   useInput((input, key) => {
-    setShowNotice(false)
     // Several keys can come at once (a paste, or fast typing), and S among
     // them starts the name: the keys after it are the name.
     for (const [character, characterKey] of splitKeys(input, key)) {
@@ -919,7 +969,6 @@ export default function App({
     )
   }
 
-  const sound = soundOn ? `sound: ${outputName}` : 'sound: off'
   const screenName: Record<SamplerState['screen'], string> = {
     record: 'Record',
     chop: 'Chop',
@@ -933,6 +982,7 @@ export default function App({
         width={inner}
         height={body}
         keyColor={ink('cyan')}
+        notes={helpNotes}
         page={turnHelpPage(helpPage, 0, helpPages)}
       />
     )
@@ -955,16 +1005,19 @@ export default function App({
 
   let message: React.ReactNode = <Text> </Text>
   if (state.saveName === undefined) {
-    const text = state.message ?? (showNotice ? notice : undefined)
+    const text = state.message
     if (
       text === undefined &&
+      problem === undefined &&
       !state.showHelp &&
       state.screen === 'chop' &&
       state.take &&
       sampler.slices().length === 1
     ) {
       message = <Line segments={cutHint(inner)} />
-    } else if (text !== undefined) {
+    } else if (text === undefined) {
+      message = <MessageLine message={problem} width={inner} />
+    } else {
       message = (
         <Text
           color={state.confirm === undefined ? undefined : color('wait')}
@@ -983,44 +1036,22 @@ export default function App({
     )
   }
 
-  const header = fitHeader(
-    {
-      screen: state.showHelp ? 'Help' : screenName[state.screen],
-      name: state.take ? (state.name ?? 'new take') : undefined,
-      instrument: state.kind === 'instrument',
-      dirty: state.dirty,
-      sound,
-      soundOn,
-    },
-    inner
-  )
   return (
     <Box flexDirection="column" paddingX={1} height={rows}>
-      <Box justifyContent="space-between">
-        <Text wrap="truncate">
-          <Text bold color={ink('cyan')}>
-            tSampler
-          </Text>
-          {'  '}
-          <Text bold>{state.showHelp ? 'Help' : screenName[state.screen]}</Text>
-          {header.name === undefined ? null : (
-            <>
-              {'  '}
-              {header.name}
-              {header.instrument ? <Text dimColor> · instrument</Text> : null}
-              {state.dirty ? (
-                <Text color={color('wait')}> (not saved)</Text>
-              ) : null}
-            </>
-          )}
-        </Text>
-        {header.sound ? (
-          <Text dimColor wrap="truncate">
-            {' '}
-            {sound}
-          </Text>
-        ) : null}
-      </Box>
+      <HeaderLine
+        width={inner}
+        parts={headerPartsOf({
+          screen: state.showHelp ? 'Help' : screenName[state.screen],
+          name: state.take ? (state.name ?? 'new take') : undefined,
+          instrument: state.kind === 'instrument',
+          dirty: state.dirty,
+          soundOn,
+          player,
+          noPlayer,
+          sends,
+          fx,
+        })}
+      />
       <Box flexDirection="column" flexGrow={1}>
         {main}
       </Box>

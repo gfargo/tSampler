@@ -34,6 +34,7 @@ import {
   type ConfirmTwiceOptions,
 } from '@gfargo/tsoundkit/confirm'
 import type { KeyEventType } from '@gfargo/tsoundkit/key-tracker'
+import { MessageBoard } from '@gfargo/tsoundkit/messages'
 import { CannotSuspendError } from '@gfargo/tsoundkit/terminal'
 import { encodeWav, resample } from '@gfargo/tsoundkit/wav'
 import type { Playing, PlayOptions } from './audio/player.js'
@@ -503,6 +504,12 @@ export class Sampler {
   private heard = false
 
   private readonly confirmTwice: ConfirmTwice
+  /**
+  Problems that stay until Esc or until they clear, such as no recorder or
+  no sound from start-up. The message line shows them when nothing else is
+  said, and the help lists them again.
+  */
+  readonly problems = new MessageBoard()
 
   constructor(private readonly options: SamplerOptions) {
     this.state = { ...this.state, sets: this.readSets() }
@@ -744,6 +751,11 @@ export class Sampler {
       }
 
       case 'silence': {
+        // Esc puts a problem away first.
+        if (this.problems.dismiss()) {
+          break
+        }
+
         if (this.state.showHelp) {
           this.set({ showHelp: false })
         } else if (this.state.screen === 'open') {

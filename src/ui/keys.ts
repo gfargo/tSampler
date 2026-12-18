@@ -39,7 +39,7 @@ export const SHARED: Partial<Record<SharedAction, ActionKeys>> = keyMap({
       { char: '/', shift: false },
     ],
   },
-  silence: { label: 'Stop the sound, or go back' },
+  silence: { label: 'Put away a problem, stop the sound, or go back' },
 })
 
 const SHARED_ACTIONS: Partial<Record<SharedAction, Action>> = {

@@ -86,7 +86,7 @@ A new take opens as one slice. Cut it up with `T` (at every hit), `E` (into equa
 | `S`                    | Save the slices                                             |
 | `L` or `` ` ``         | Load a saved set                                            |
 | `Tab`                  | Switch between Record and Chop                              |
-| `Esc`                  | Stop the sound, or go back                                  |
+| `Esc`                  | Put away a problem, stop the sound, or go back              |
 | `?` (or `/`)           | Show every key                                              |
 | `↑` `↓`, `PgUp` `PgDn` | Turn the help's pages while it is open                      |
 | `Ctrl+Z` / `Ctrl+C`    | Suspend / quit                                              |
@@ -164,11 +164,11 @@ If none is installed, tSampler says so when it starts, and still opens WAV files
 
 ## Sound
 
-Playback streams to one player, like the other tSoundKit apps: `pacat` or `aplay` on Linux, or `play` from SoX or `ffplay` anywhere. Without one, the header shows "sound: off" and you can still cut and save.
+Playback streams to one player, like the other tSoundKit apps: `pacat` or `aplay` on Linux, or `play` from SoX or `ffplay` anywhere. The header names the sound only when something is wrong: "sound: no player" when none was found (you can still cut and save), and "sound: off" with `--output none` while tFx isn't running. A problem found at start-up, such as no recorder or no player, stays on the message line until `Esc`, and the help lists it again under the keys.
 
 ## Playing through tFx
 
-Run [tFx](https://github.com/gfargo/tFx) in another terminal (`npx @gfargo/tfx`) and tSampler's playback goes through its reverb and echo. Nothing changes when tFx isn't running: tSampler plays as it always did, and starts sending when tFx appears. `--no-fx` turns sending off. With `--output none` tSampler makes no sound of its own but still sends to tFx, so you can hear the sampler through tFx alone; `--output none --no-fx` is fully silent.
+Run [tFx](https://github.com/gfargo/tFx) in another terminal (`npx @gfargo/tfx`) and tSampler's playback goes through its reverb and echo. Nothing changes when tFx isn't running: tSampler plays as it always did, and starts sending when tFx appears. While it sends, the header says so, with the look tFx plays it through, such as "→ tFx Dub". `--no-fx` turns sending off. With `--output none` tSampler makes no sound of its own but still sends to tFx, so you can hear the sampler through tFx alone; `--output none --no-fx` is fully silent.
 
 ## Development
 

@@ -36,7 +36,6 @@ const renderApp = (
     <App
       soundOn
       sampler={made.sampler}
-      outputName="pacat"
       directory={made.directory}
       size={size ?? { columns: 80, rows: 24 }}
     />

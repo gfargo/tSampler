@@ -27,6 +27,10 @@ export type Output = {
   */
   readonly sends?: boolean
   /**
+  The link to tFx, when sending is on, for the header's "→ tFx" part.
+  */
+  readonly send?: FxSend
+  /**
   Seconds between asking for a sound and hearing it.
   */
   readonly latency: number
@@ -82,6 +86,7 @@ const silentSendOutput = (): Output => {
     name: 'none',
     player,
     sends: true,
+    send,
     latency: 0,
     close() {
       send.close()
@@ -217,6 +222,7 @@ const streamOutput = (
     return stream.name
   },
   player,
+  send,
   get latency() {
     return stream.latency
   },
