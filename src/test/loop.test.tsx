@@ -327,9 +327,34 @@ test('a loop stays with its slice when other cuts change, and goes with it', (t)
   sampler.act('addMarker')
   t.is(sampler.loopOf(0), undefined)
   t.is(sampler.loopOf(1), undefined)
+  // And it says so, rather than the loop going without a word.
+  t.regex(
+    sampler.getState().message!,
+    /; a loop is hidden, as a slice keeps one whole loop \(Backspace takes it back\)$/v
+  )
   // Taking the cut back brings it back.
   sampler.act('takeBack')
   t.deepEqual(sampler.loopOf(0), loop)
+})
+
+test('joining two looped slices says the second loop is hidden', (t) => {
+  const { sampler } = instrument()
+  moveTo(sampler, 0.6)
+  sampler.act('addMarker')
+  moveTo(sampler, 0.4)
+  sampler.act('findLoop')
+  moveTo(sampler, 0.9)
+  sampler.act('findLoop')
+  t.not(sampler.loopOf(0), undefined)
+  t.not(sampler.loopOf(1), undefined)
+  moveTo(sampler, 0.6)
+  sampler.act('removeMarker')
+  t.regex(sampler.getState().message!, /a loop is hidden/v)
+  // Only the first shows, and only it would be saved.
+  t.is(sampler.slices().length, 1)
+  t.not(sampler.loopOf(0), undefined)
+  sampler.act('takeBack')
+  t.not(sampler.loopOf(1), undefined)
 })
 
 test('a new take starts with no loops', (t) => {
@@ -443,7 +468,6 @@ const renderApp = (columns: number, rows: number) => {
     <App
       soundOn
       sampler={made.sampler}
-      outputName="pacat"
       directory={made.directory}
       size={{ columns, rows }}
     />
@@ -470,8 +494,9 @@ for (const [columns, rows] of [
       frame
     )
     t.regex(frame, /Slice 1 of 1/v)
-    // Narrower, the loop's times give way: the mark over the wave stays.
-    t.is(/note B3 {2}· {2}loop 0\.\d\d–0\.\d\d s/v.test(frame), columns >= 80)
+    // The loop's times fit from 60 columns now the gaps are narrower; the
+    // mark over the wave shows either way.
+    t.is(/note B3 · loop 0\.\d\d–0\.\d\d s/v.test(frame), columns >= 60)
 
     t.regex(lines.at(-1)!, /\? help/v)
     // The header is laid out by the terminal's own width; the rest fits.

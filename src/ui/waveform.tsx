@@ -1,6 +1,7 @@
 import React from 'react'
 import { waveformPeaks, type Range } from '@gfargo/tsoundkit/slices'
 import { Text } from '@gfargo/tsoundkit/ink'
+import { ink } from '@gfargo/tsoundkit/theme'
 
 export type CellStyle = {
   color?: string
@@ -208,7 +209,14 @@ export const waveformRows = ({
         continue
       }
 
-      pushCell(line, character, styles[column]!)
+      // The thin line through silence is faint, so the sound stands out.
+      pushCell(
+        line,
+        character,
+        character !== ' ' && heights[column] === 0
+          ? { ...styles[column]!, dim: true }
+          : styles[column]!
+      )
     }
 
     lines.push(line)
@@ -435,7 +443,7 @@ export function Line({ segments }: { readonly segments: readonly Segment[] }) {
       {segments.map((segment, index) => (
         <Text
           key={index}
-          color={segment.style.color}
+          color={ink(segment.style.color)}
           dimColor={segment.style.dim}
           inverse={segment.style.inverse}
           bold={segment.style.bold}

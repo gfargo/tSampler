@@ -45,11 +45,11 @@ tsampler list           # list the saved sets
 
 ### Recording
 
-Press `Enter` to start recording and `Enter` again to stop. The meter shows the level as you go and holds the loudest point, and tells you if the take clipped. If nothing at all has come in after two seconds, it says so while you record, so you can stop and check the mic. A take is at most ten minutes, or what you set with `--max`.
+Press `Enter` to start recording and `Enter` again to stop. The meter shows the level as you go and holds the loudest point, and tells you if the take clipped. If nothing at all has come in after two seconds, it says so while you record, so you can stop and check the mic. A take is at most ten minutes, or what you set with `--max`. However tSampler ends, by `Ctrl+C`, a closed window or a `kill`, it stops the recorder and puts the terminal back as it was.
 
 ![The Record screen while a take comes in](media/tsampler-recording.png)
 
-When you stop, tSampler trims the silence from both ends and opens the take on the Chop screen. `Tab` goes back and forth between the two screens, and the Record screen lists the sets you've saved.
+When you stop, tSampler trims the silence from both ends and opens the take on the Chop screen. A take with nothing in it but silence doesn't open: the Record screen says so, with what to do about it, until you record again, and `Shift+Z` opens the quiet take anyway. `Tab` goes back and forth between the two screens, and the Record screen lists the sets you've saved.
 
 ### Chopping
 
@@ -72,7 +72,7 @@ A new take opens as one slice. Cut it up with `T` (at every hit), `E` (into equa
 | `T`                    | Cut at every hit                                            |
 | `,` `.`                | Fewer or more hits (after `T`)                              |
 | `E`                    | Cut into 4 equal slices; again for 8, 16 and 2              |
-| `\`                    | Clear every cut                                             |
+| `\`                    | Clear every cut (press twice; `Backspace` takes it back)    |
 | `I` / `O`              | Start or end the take at the cursor                         |
 | `Z` / `Shift+Z`        | Trim the silence at both ends / keep the whole take         |
 | `N`                    | Make it louder, up to just under full scale; again to undo  |
@@ -86,12 +86,14 @@ A new take opens as one slice. Cut it up with `T` (at every hit), `E` (into equa
 | `S`                    | Save the slices                                             |
 | `L` or `` ` ``         | Load a saved set                                            |
 | `Tab`                  | Switch between Record and Chop                              |
-| `Esc`                  | Stop the sound, or go back                                  |
+| `Esc`                  | Put away a problem, stop the sound, or go back              |
 | `?` (or `/`)           | Show every key                                              |
-| `PgUp` / `PgDn`        | Turn the help's pages (the arrows keep their own jobs)      |
-| `Ctrl+Z` / `Ctrl+C`    | Suspend / quit                                              |
+| `↑` `↓`, `PgUp` `PgDn` | Turn the help's pages while it is open                      |
+| `Ctrl+Z` / `Ctrl+C`    | Suspend (not while recording) / quit                        |
 
-If you try to record, load or quit with slices you haven't saved, or quit while recording, tSampler asks first: press the same key again to go on, or `S` to save. While a take is coming in, only `Enter` (to stop), `Esc`, `?` (or `/`) and `Ctrl+C` do anything.
+A window smaller than 50×16 shows what it needs instead, and only `Ctrl+C`, `Ctrl+Z` and `Esc` act until it is big enough.
+
+If you try to record, load or quit with slices you haven't saved, or quit while recording, tSampler asks first: press the same key again within a few seconds to go on, or `S` to save. Any other key, or the wait, takes the question back, and holding a key down never answers it. `\` asks the same way before it clears every cut. While a take is coming in, only `Enter` (to stop), `Esc`, `?` (or `/`) and `Ctrl+C` do anything. While the help is open, keys behind it wait until it closes, except `Enter`, which still stops a recording.
 
 ### Hits and instruments
 
@@ -102,11 +104,11 @@ A set is saved as one of two kinds, and the other apps play it to match:
 
 `K` switches between the two. In an instrument, the line under the wave shows the note tSampler hears in the slice under the cursor, such as `note A3`, or `no clear note` for a drum hit or noise. If it hears the wrong note, or none, `↑` and `↓` move that slice's note a semitone (a slice with no clear note starts at middle C), and the line says `(by hand)`. Slices with no note are saved without one, and the save says how many. A note moved by hand stays with its slice while you cut elsewhere, and `Backspace` takes it back like any other change.
 
-A slice in an instrument can also have a loop: the part that repeats while a key is held, so a short note rings on in tPiano, tBass and tBand instead of stopping. `F` finds one for you, in the steadiest stretch after the attack, cut where the wave crosses zero and as a whole number of the note's cycles, so going round doesn't click; `F` again takes it away. `{` and `}` (`Shift+[` and `Shift+]`) move its start or end to the cursor instead. The loop shows as `{───}` over the wave, with its ends as faint dotted lines, and the line under the wave says where it runs, such as `loop 0.21–0.48 s`. `H` plays the slice and keeps going round its loop until you press `Space`, so you can hear it before you save. Loops are saved with their slices and come back when you open the set; a hits set saves none.
+A slice in an instrument can also have a loop: the part that repeats while a key is held, so a short note rings on in tPiano, tBass and tBand instead of stopping. `F` finds one for you, in the steadiest stretch after the attack, cut where the wave crosses zero and as a whole number of the note's cycles, so going round doesn't click; `F` again takes it away. `{` and `}` (`Shift+[` and `Shift+]`) move its start or end to the cursor instead. The loop shows as `{───}` over the wave, with its ends as faint dotted lines, and the line under the wave says where it runs, such as `loop 0.21–0.48 s`. `H` plays the slice and keeps going round its loop until you press `Space`, so you can hear it before you save. A slice keeps one loop, wholly inside it: a cut through a loop, or joining two looped slices with `X`, hides a loop and says so, and `Backspace` brings it back. Loops are saved with their slices and come back when you open the set; a hits set saves none.
 
 ### Saving and loading
 
-`S` asks for a name (a new take is named for when you recorded it) and saves a folder of its own:
+`S` asks for a name and saves a folder of its own. It suggests one (the set's own, or for a new take when you recorded it): the first key you type replaces it, and `→` keeps it to type on after it. Names can be in any script, such as `Café` or `東京`; the folder gets the name in lower case, with spaces as `-` and anything a file name can't hold left out, and the prompt shows the folder it will make as you type, `-2` and all when the name is taken:
 
 ```text
 drum-loop/
@@ -124,21 +126,24 @@ Sets are kept in one folder that every tSoundKit app shares: `~/.config/tsoundki
 
 Saving under the name of the set you opened (its folder's name) replaces it. Any other name that's taken gets a number added, so nothing is overwritten by accident. A silent take has nothing to save, so `S` says so instead of asking for a name.
 
+`L` (or `` ` ``) lists the saved sets, newest first. `↑` `↓` choose one and play its first slice as you go, `Home` and `End` jump to the first and last, `Space` plays it again, `Enter` opens it and `Esc` goes back. Other keys do nothing while the list is open, so nothing reaches the take behind it.
+
 ![Loading a saved set](media/tsampler-load.png)
 
 ## Options
 
-| Option             | What it does                                                             |
-| ------------------ | ------------------------------------------------------------------------ |
-| `--input`, `-i`    | Recorder to use: `parecord`, `arecord`, `sox`, `ffmpeg` or `ffmpeg-alsa` |
-| `--record-command` | Your own command that records raw 16-bit little-endian audio to stdout   |
-| `--output`         | Sound output to use (`pacat`, `aplay`, `sox`, `ffplay`, …), or `none`    |
-| `--stream`         | Your own command that plays raw 16-bit little-endian audio from stdin    |
-| `--latency`        | Output latency in seconds                                                |
-| `--rate`           | Sample rate to record at, 8000 to 192000 (default 44100)                 |
-| `--max`            | Longest recording in seconds, up to 600                                  |
-| `--folder`         | Where sets are saved and loaded                                          |
-| `--no-fx`          | Don't send to tFx (it sends only while tFx is running)                   |
+| Option             | What it does                                                              |
+| ------------------ | ------------------------------------------------------------------------- |
+| `--input`, `-i`    | Recorder to use: `parecord`, `arecord`, `sox`, `ffmpeg` or `ffmpeg-alsa`  |
+| `--record-command` | Your own command that records raw 16-bit little-endian audio to stdout    |
+| `--output`         | Sound output to use (`pacat`, `aplay`, `sox`, `ffplay`, …), or `none`     |
+| `--stream`         | Your own command that plays raw 16-bit little-endian audio from stdin     |
+| `--latency`        | Output latency in seconds                                                 |
+| `--rate`           | Sample rate to record at, 8000 to 192000 (default 44100)                  |
+| `--max`            | Longest recording in seconds, up to 600                                   |
+| `--folder`         | Where sets are saved and loaded                                           |
+| `--no-fx`          | Don't send to tFx (it sends only while tFx is running)                    |
+| `--theme`          | Colours for a dark or light background: `auto` (default), `dark`, `light` |
 
 `{rate}` and `{channels}` in a custom command are filled in for you:
 
@@ -146,6 +151,8 @@ Saving under the name of the set you opened (its folder's name) replaces it. Any
 tsampler --record-command "arecord -D hw:1 -t raw -f S16_LE -r {rate} -c {channels}"
 tsampler --stream "pacat --raw --format=s16le --rate={rate} --channels={channels}"
 ```
+
+With `--theme auto` tSampler asks the terminal for its background colour as it starts (or reads `COLORFGBG`) and picks the dark or light colours to match; `NO_COLOR` turns colour off.
 
 ## Recording tools
 
@@ -161,11 +168,11 @@ If none is installed, tSampler says so when it starts, and still opens WAV files
 
 ## Sound
 
-Playback streams to one player, like the other tSoundKit apps: `pacat` or `aplay` on Linux, or `play` from SoX or `ffplay` anywhere. Without one, the header shows "sound: off" and you can still cut and save.
+Playback streams to one player, like the other tSoundKit apps: `pacat` or `aplay` on Linux, or `play` from SoX or `ffplay` anywhere. The header names the sound only when something is wrong: "sound: no player" when none was found (you can still cut and save), and "sound: off" with `--output none` while tFx isn't running. A problem found at start-up, such as no recorder or no player, stays on the message line until `Esc`, and the help lists it again under the keys.
 
 ## Playing through tFx
 
-Run [tFx](https://github.com/gfargo/tFx) in another terminal (`npx @gfargo/tfx`) and tSampler's playback goes through its reverb and echo. Nothing changes when tFx isn't running: tSampler plays as it always did, and starts sending when tFx appears. `--no-fx` turns sending off. With `--output none` tSampler makes no sound of its own but still sends to tFx, so you can hear the sampler through tFx alone; `--output none --no-fx` is fully silent.
+Run [tFx](https://github.com/gfargo/tFx) in another terminal (`npx @gfargo/tfx`) and tSampler's playback goes through its reverb and echo. Nothing changes when tFx isn't running: tSampler plays as it always did, and starts sending when tFx appears. While it sends, the header says so, with the look tFx plays it through, such as "→ tFx Dub". `--no-fx` turns sending off. With `--output none` tSampler makes no sound of its own but still sends to tFx, so you can hear the sampler through tFx alone; `--output none --no-fx` is fully silent.
 
 ## Development
 

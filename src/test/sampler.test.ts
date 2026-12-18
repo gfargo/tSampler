@@ -205,7 +205,7 @@ test('Ctrl+Y brings back a trim, a level and a kind too', (t) => {
   t.is(kind, 'instrument')
 })
 
-test('a new take, or saving a louder one, forgets what was taken back', (t) => {
+test('a new take forgets what was taken back', (t) => {
   const { sampler } = makeSampler()
   sampler.setTake(take())
   sampler.act('detect')
@@ -213,14 +213,43 @@ test('a new take, or saving a louder one, forgets what was taken back', (t) => {
   sampler.setTake(take())
   sampler.act('bringBack')
   t.is(sampler.getState().message, 'Nothing to bring back')
+})
 
+test('saving, louder or not, keeps what can be taken back', (t) => {
+  const { sampler } = makeSampler()
+  sampler.setTake(take())
   sampler.act('normalize')
   sampler.act('detect')
-  sampler.act('takeBack')
   sampler.act('save')
   sampler.typeName('', 'return')
+  t.false(sampler.getState().dirty)
+  // Backspace still takes back the cut and the level made before saving.
+  sampler.act('takeBack')
+  t.is(sampler.slices().length, 1)
+  t.true(sampler.getState().dirty)
+  sampler.act('takeBack')
+  t.is(sampler.getState().gain, 1)
+  // Back to just what was saved is saved again.
   sampler.act('bringBack')
-  t.is(sampler.getState().message, 'Nothing to bring back')
+  sampler.act('bringBack')
+  t.is(sampler.slices().length, 3)
+  t.false(sampler.getState().dirty)
+})
+
+test('taking back to an opened set reads as saved', (t) => {
+  const { sampler, directory } = makeSampler()
+  sampler.setTake(take())
+  sampler.act('detect')
+  sampler.act('save')
+  sampler.typeName('', 'return')
+  const other = makeSampler({ directory }).sampler
+  other.act('open')
+  other.act('choose')
+  t.false(other.getState().dirty)
+  other.act('even')
+  t.true(other.getState().dirty)
+  other.act('takeBack')
+  t.false(other.getState().dirty)
 })
 
 test('a marker outside the trim is refused', (t) => {
@@ -518,8 +547,10 @@ test('S asks for a name and saves the slices where every app finds them', (t) =>
   t.is(fs.readdirSync(directory).length, 1)
   t.is(readSliceManifest(folder).slices.length, 4)
 
-  // Under another name it makes a new set.
+  // Under another name it makes a new set. → keeps the suggestion to type
+  // on after it; without it the first key replaces it.
   sampler.act('save')
+  sampler.typeName('', 'keep')
   sampler.typeName('-b', undefined)
   sampler.typeName('', 'return')
   t.deepEqual(fs.readdirSync(directory).toSorted(), [
@@ -528,7 +559,72 @@ test('S asks for a name and saves the slices where every app finds them', (t) =>
   ])
 })
 
-test('a name with accents is kept as typed and saved plainly', (t) => {
+test('a save says Saving… first, holds keys until done, and finishes on close', async (t) => {
+  const later: Array<() => void> = []
+  const { sampler, directory } = makeSampler({
+    defer(run) {
+      later.push(run)
+    },
+  })
+  sampler.setTake(take())
+  sampler.act('detect')
+  sampler.act('save')
+  sampler.typeName('', 'return')
+  t.true(sampler.getState().saving)
+  t.is(sampler.getState().message, 'Saving…')
+  t.deepEqual(fs.readdirSync(directory), [])
+  // Keys wait.
+  sampler.act('clear')
+  t.is(sampler.slices().length, 3)
+  later[0]!()
+  t.false(sampler.getState().saving)
+  t.regex(sampler.getState().message!, /^Saved 3 slices/v)
+  // A save still waiting when tSampler closes is finished first.
+  sampler.act('even')
+  sampler.act('save')
+  sampler.typeName('', 'return')
+  await sampler.close()
+  t.false(sampler.getState().dirty)
+  later[1]!()
+  t.is(fs.readdirSync(directory).length, 1)
+})
+
+test('the first key typed replaces the suggested name', (t) => {
+  const { sampler } = makeSampler()
+  sampler.setTake(take())
+  sampler.act('save')
+  t.true(sampler.getState().saveNameSuggested)
+  sampler.typeName('k', undefined)
+  t.is(sampler.getState().saveName, 'k')
+  t.false(sampler.getState().saveNameSuggested)
+  sampler.typeName('ick', undefined)
+  t.is(sampler.getState().saveName, 'kick')
+  sampler.typeName('', 'escape')
+  // Backspace on the suggestion takes it all, as on selected text.
+  sampler.act('save')
+  sampler.typeName('', 'backspace')
+  t.is(sampler.getState().saveName, '')
+})
+
+test('the save prompt shows the folder it will make, -2 and all', (t) => {
+  const { sampler, directory } = makeSampler()
+  sampler.setTake(take())
+  t.deepEqual(sampler.saveTarget('Kick'), { name: 'kick', replaces: false })
+  sampler.act('save')
+  sampler.typeName('Kick', undefined)
+  sampler.typeName('', 'return')
+  // The open set: saving under its name replaces it.
+  t.deepEqual(sampler.saveTarget('kick'), { name: 'kick', replaces: true })
+  const other = makeSampler({ directory }).sampler
+  other.setTake(take())
+  t.deepEqual(other.saveTarget('Kick'), { name: 'kick-2', replaces: false })
+  t.deepEqual(other.saveTarget('東京 ドラム'), {
+    name: '東京-ドラム',
+    replaces: false,
+  })
+})
+
+test('a name with accents keeps them, in lower case', (t) => {
   const { sampler, directory } = makeSampler()
   sampler.setTake(take())
   sampler.act('save')
@@ -539,8 +635,8 @@ test('a name with accents is kept as typed and saved plainly', (t) => {
 
   t.is(sampler.getState().saveName, 'Café')
   sampler.typeName('', 'return')
-  t.is(sampler.getState().name, 'cafe')
-  t.deepEqual(fs.readdirSync(directory), ['cafe'])
+  t.is(sampler.getState().name, 'café')
+  t.deepEqual(fs.readdirSync(directory), ['café'])
 })
 
 test('saving louder says how many samples clipped', (t) => {
@@ -585,6 +681,9 @@ test('a louder take is saved louder', (t) => {
   }
 
   t.true(peak > 0.85 && peak < 0.9, String(peak))
+  // The take stays as recorded, at its gain, so N still puts it back.
+  t.not(sampler.getState().gain, 1)
+  sampler.act('normalize')
   t.is(sampler.getState().gain, 1)
 })
 
@@ -618,6 +717,56 @@ test('L lists the saved sets and Enter opens one to cut again', (t) => {
   t.deepEqual(opened.markers, saved.markers)
   t.false(opened.dirty)
   t.regex(opened.message!, /^Opened take-20261214-2130: 3 slices$/v)
+})
+
+test('the Load list takes only its own keys, and plays each set as it is chosen', (t) => {
+  const { sampler, directory, player } = makeSampler()
+  for (const name of ['one', 'two', 'three']) {
+    sampler.setTake(take())
+    sampler.act('detect')
+    sampler.act('save')
+    sampler.typeName('', 'clear')
+    sampler.typeName(name, undefined)
+    sampler.typeName('', 'return')
+  }
+
+  const other = makeSampler({ directory })
+  other.sampler.setTake(take(), 'behind')
+  other.sampler.act('open')
+  const { markers, cursor } = other.sampler.getState()
+  t.is(other.sampler.getState().screen, 'open')
+  // Keys for the take behind the list don't reach it.
+  for (const action of ['detect', 'addMarker', 'right', 'slice2'] as const) {
+    other.sampler.act(action)
+    t.is(other.sampler.getState().screen, 'open', `after ${action}`)
+    t.is(
+      other.sampler.getState().message,
+      '↑ ↓ choose, Enter loads, Esc goes back'
+    )
+  }
+
+  t.is(other.sampler.getState().markers, markers)
+  t.is(other.sampler.getState().cursor, cursor)
+  t.is(other.player.played.length, 0)
+  // Each move plays the set's first slice; End and Home go to the ends.
+  other.sampler.act('down')
+  t.is(other.sampler.getState().selected, 1)
+  t.is(other.player.played.length, 1)
+  t.is(other.player.played[0]!.options.label, 'preview')
+  other.sampler.act('end')
+  t.is(other.sampler.getState().selected, 2)
+  other.sampler.act('home')
+  t.is(other.sampler.getState().selected, 0)
+  other.sampler.act('home')
+  t.is(other.player.played.length, 3, 'no move, no sound')
+  other.sampler.act('playStop')
+  t.is(other.player.played.length, 4)
+  // Esc goes back and stops it.
+  const { stops } = other.player
+  other.sampler.act('silence')
+  t.is(other.sampler.getState().screen, 'chop')
+  t.true(other.player.stops > stops)
+  t.is(player.played.length, 0)
 })
 
 test('L with nothing saved says where sets go', (t) => {
@@ -722,7 +871,7 @@ test('a recorder that fails to start says why', async (t) => {
   )
 })
 
-test('a silent take says to check the mic', async (t) => {
+test('a silent take stays on Record with what to do, until the next take', async (t) => {
   const { sampler } = makeSampler({
     recorder: new FakeRecorder(new Float32Array(RATE)),
     platform: 'linux',
@@ -731,10 +880,26 @@ test('a silent take says to check the mic', async (t) => {
   await delay()
   sampler.act('record')
   await delay()
-  t.regex(sampler.getState().message!, /it is silent, so check the mic/v)
+  const state = sampler.getState()
+  t.is(state.screen, 'record')
+  t.is(state.take, undefined)
+  t.is(state.message, undefined)
+  t.regex(state.silentTake![0]!, /^The take is silent: 1\.00 s from fake/v)
+  t.regex(state.silentTake![1]!, /^Check that the mic is on/v)
+  t.regex(state.silentTake!.at(-1)!, /Shift\+Z opens this take anyway/v)
+  // Other keys leave it up.
+  sampler.act('right')
+  sampler.act('help')
+  sampler.act('help')
+  t.not(sampler.getState().silentTake, undefined)
+  // The next take takes it down.
+  sampler.act('record')
+  t.is(sampler.getState().silentTake, undefined)
+  await delay()
+  await sampler.close()
 })
 
-test('a silent take on a Mac points to the Microphone setting', async (t) => {
+test('a silent take on a Mac points to the Microphone setting first', async (t) => {
   const { sampler } = makeSampler({
     recorder: new FakeRecorder(new Float32Array(RATE)),
     platform: 'darwin',
@@ -744,9 +909,30 @@ test('a silent take on a Mac points to the Microphone setting', async (t) => {
   sampler.act('record')
   await delay()
   t.regex(
-    sampler.getState().message!,
-    /Privacy & Security > Microphone and restart it/v
+    sampler.getState().silentTake![1]!,
+    /^Allow your terminal in System Settings > Privacy & Security > Microphone, then quit and reopen/v
   )
+})
+
+test('Shift+Z opens a silent take anyway, whole', async (t) => {
+  const quiet = new Float32Array(RATE).fill(0.0001)
+  const { sampler } = makeSampler({ recorder: new FakeRecorder(quiet) })
+  sampler.setTake(take(), 'loop')
+  sampler.act('record')
+  await delay()
+  sampler.act('record')
+  await delay()
+  // The take open before stays open behind the advice.
+  t.is(sampler.getState().name, 'loop')
+  t.is(sampler.getState().screen, 'record')
+  sampler.act('wholeTake')
+  const state = sampler.getState()
+  t.is(state.screen, 'chop')
+  t.is(state.take!.data, quiet)
+  t.deepEqual(state.trim, { start: 0, end: RATE })
+  t.is(state.silentTake, undefined)
+  t.true(state.dirty)
+  t.regex(state.message!, /quiet take whole/v)
 })
 
 test('silentTakeAdvice tells a blocked Mac mic from a quiet one', (t) => {
@@ -756,11 +942,11 @@ test('silentTakeAdvice tells a blocked Mac mic from a quiet one', (t) => {
   )
   t.regex(
     silentTakeAdvice(new Float32Array(10).fill(0.0001), 'darwin'),
-    /check the mic or try --input/v
+    /try another recorder with --input/v
   )
   t.regex(
     silentTakeAdvice(new Float32Array(10), 'linux'),
-    /check the mic or try --input/v
+    /try another recorder with --input/v
   )
 })
 
@@ -958,9 +1144,17 @@ test('a silent take has nothing to save and leaves without asking', async (t) =>
   t.false(sampler.getState().dirty)
   sampler.act('save')
   t.is(sampler.getState().saveName, undefined)
-  t.regex(sampler.getState().message!, /^Nothing to save: it’s silent/v)
+  t.regex(sampler.getState().message!, /^Record a take first/v)
   sampler.act('quit')
   t.is(quits(), 1)
+})
+
+test('a take trimmed to nothing has nothing to save', (t) => {
+  const { sampler } = makeSampler()
+  sampler.setTake({ data: new Float32Array(RATE), sampleRate: RATE })
+  sampler.act('save')
+  t.is(sampler.getState().saveName, undefined)
+  t.regex(sampler.getState().message!, /^Nothing to save: it’s silent/v)
 })
 
 test('a recording that brings nothing keeps the take that was open', async (t) => {
@@ -1028,6 +1222,26 @@ test('quitting while the recorder starts doesn’t leave it running', async (t) 
   t.is(recorder.started, 1)
   t.is(recorder.stopped, 1)
   t.not(sampler.getState().recording?.status, 'recording')
+})
+
+test('close waits for a recorder still starting, and stops it', async (t) => {
+  const { sampler, recorder } = makeSampler()
+  sampler.act('record')
+  t.is(sampler.getState().recording?.status, 'starting')
+  // As on a signal: no key, just close, and the recorder must be down by
+  // the time close is done.
+  await sampler.close()
+  t.is(recorder.started, 1)
+  t.true(recorder.stopped >= 1)
+})
+
+test('close stops a recording under way', async (t) => {
+  const { sampler, recorder } = makeSampler()
+  sampler.act('record')
+  await delay()
+  t.is(sampler.getState().recording?.status, 'recording')
+  await sampler.close()
+  t.is(recorder.stopped, 1)
 })
 
 test('a recording that ends as it starts still opens its take', async (t) => {

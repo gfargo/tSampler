@@ -41,7 +41,7 @@ test('Esc closes the help first, then stops the sound', (t) => {
   t.is(sampler.getState().playing, undefined)
 })
 
-test('\\ with no markers says so, and with some clears them', (t) => {
+test('\\ with no markers says so, and with some asks, then clears them', (t) => {
   const { sampler } = makeSampler()
   sampler.setTake(take())
   sampler.act('clear')
@@ -50,8 +50,76 @@ test('\\ with no markers says so, and with some clears them', (t) => {
   t.is(sampler.getState().message, 'No markers to remove')
   sampler.act('detect')
   sampler.act('clear')
+  t.is(sampler.getState().confirm, 'clear')
+  t.is(sampler.getState().message, 'Press \\ again to clear all 2 markers')
+  t.is(sampler.slices().length, 3)
+  sampler.act('clear')
   t.deepEqual(sampler.getState().markers, [])
+  t.is(
+    sampler.getState().message,
+    'Cleared every marker: one slice. Backspace takes it back'
+  )
   sampler.act('takeBack')
+  t.is(sampler.slices().length, 3)
+  sampler.act('bringBack')
+  t.is(sampler.slices().length, 1)
+})
+
+test('another key takes the question to clear back', (t) => {
+  const { sampler } = makeSampler()
+  sampler.setTake(take())
+  sampler.act('detect')
+  sampler.act('clear')
+  sampler.hear()
+  t.is(sampler.getState().confirm, undefined)
+  t.is(sampler.getState().message, undefined)
+  sampler.act('clear')
+  t.is(sampler.slices().length, 3, 'asked again, not cleared')
+  sampler.act('right')
+  sampler.act('clear')
+  t.is(sampler.slices().length, 3, 'asked again after a move')
+  // A release never takes it back.
+  sampler.hear('release')
+  sampler.act('clear')
+  t.is(sampler.slices().length, 1)
+})
+
+test('a held \\ never clears: auto-repeat isn’t a second press', async (t) => {
+  // The real clock: presses closer than the repeat gap are auto-repeat.
+  const { sampler } = makeSampler({ confirm: {} })
+  sampler.setTake(take())
+  sampler.act('detect')
+  for (let press = 0; press < 5; press++) {
+    sampler.act('clear')
+  }
+
+  await delay(200)
+  t.is(sampler.slices().length, 3)
+  await sampler.close()
+})
+
+test('the question to clear lapses after a few seconds', (t) => {
+  const timers: Array<() => void> = []
+  const { sampler } = makeSampler({
+    confirm: {
+      setTimer(callback) {
+        timers.push(callback)
+        return setTimeout(() => undefined, 0)
+      },
+      clearTimer() {
+        // The test runs them by hand.
+      },
+    },
+  })
+  sampler.setTake(take())
+  sampler.act('detect')
+  sampler.act('clear', 'press')
+  t.is(sampler.getState().confirm, 'clear')
+  // The expiry: the question goes, and so does its message.
+  timers[0]!()
+  t.is(sampler.getState().confirm, undefined)
+  t.is(sampler.getState().message, undefined)
+  sampler.act('clear', 'press')
   t.is(sampler.slices().length, 3)
 })
 
@@ -237,4 +305,30 @@ test('a slice key past the last slice, or with no take, says so', (t) => {
   sampler.act('slice2')
   t.is(sampler.getState().message, 'There is no slice 2')
   t.is(player.played.length, 0)
+})
+
+test('Ctrl+Z is refused while recording, and a failure to suspend is said', async (t) => {
+  const { sampler } = makeSampler()
+  let suspended = 0
+  const suspend = async () => {
+    suspended++
+  }
+
+  sampler.act('record')
+  await delay()
+  sampler.suspend(suspend)
+  t.is(suspended, 0)
+  t.is(
+    sampler.getState().message,
+    'Recording: Enter stops it before Ctrl+Z suspends'
+  )
+  sampler.act('record')
+  await delay()
+  sampler.suspend(suspend)
+  t.is(suspended, 1)
+  sampler.suspend(async () => {
+    throw new Error('nope')
+  })
+  await delay()
+  t.is(sampler.getState().message, "Couldn't suspend: Error: nope")
 })

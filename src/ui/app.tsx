@@ -1,4 +1,4 @@
-import { useApp, useInput, useWindowSize } from 'ink'
+import { type Key, useApp, useInput, useWindowSize } from 'ink'
 import React, {
   useEffect,
   useMemo,
@@ -14,14 +14,39 @@ import {
   type Range,
   type SliceSetEntry,
 } from '@gfargo/tsoundkit/slices'
-import { CannotSuspendError, suspendToShell } from '@gfargo/tsoundkit/terminal'
+import { suspendToShell } from '@gfargo/tsoundkit/terminal'
+import { color, ink } from '@gfargo/tsoundkit/theme'
+import {
+  fxPart,
+  headerParts,
+  soundPart,
+  type HeaderPart,
+} from '@gfargo/tsoundkit/header'
+import {
+  cellWidth,
+  fitCells,
+  shortPath,
+  truncateCells,
+} from '@gfargo/tsoundkit/text'
+import {
+  isTooSmall,
+  TooSmallScreen,
+  tooSmallAllows,
+} from '@gfargo/tsoundkit/too-small'
 import {
   Box,
+  HeaderLine,
   HelpScreen,
+  MessageLine,
+  useFxState,
+  useMessages,
+  helpFooterText,
+  helpOwnsKey,
   helpPageStep,
   layoutHelp,
-  type HelpPageKeys,
   Text,
+  turnHelpPage,
+  wrapText,
 } from '@gfargo/tsoundkit/ink'
 import {
   CLIP_LEVEL,
@@ -43,6 +68,18 @@ import {
 
 export const MIN_COLUMNS = 50
 export const MIN_ROWS = 16
+const MINIMUM = { columns: MIN_COLUMNS, rows: MIN_ROWS }
+
+/**
+The state tFx gives for this app's strip. tSoundKit doesn't export its
+`HubState` type, so it is read off `fxPart`.
+*/
+type HubState = NonNullable<Parameters<typeof fxPart>[0]>
+
+/**
+What the header reads tFx's state from: tSoundKit's FxSend.
+*/
+type FxStateSource = Parameters<typeof useFxState>[0]
 
 /**
 How often the meter and the playhead move, in ms.
@@ -51,13 +88,31 @@ export const TICK_MS = 40
 
 export type AppProps = {
   readonly sampler: Sampler
-  readonly outputName: string
+  /**
+  Whether the sampler plays at all: through a player, or into tFx.
+  */
   readonly soundOn: boolean
+  /**
+  The player's name, for the header when it plays with loose timing.
+  */
+  readonly player?: string
+  /**
+  No player was found, so there is no sound.
+  */
+  readonly noPlayer?: boolean
+  /**
+  The sound goes only to tFx (`--output none`), so it is heard only while
+  tFx runs.
+  */
+  readonly sends?: boolean
+  /**
+  The link to tFx, for the header's "→ tFx" part.
+  */
+  readonly send?: FxStateSource
   /**
   Where slice sets are saved, for the Record screen.
   */
   readonly directory: string
-  readonly notice?: string
   /**
   For tests: the window size.
   */
@@ -201,7 +256,7 @@ function RecordScreen({
     return (
       <Box flexDirection="column" marginTop={1}>
         <Text wrap="truncate">
-          <Text bold color="red">
+          <Text bold color={color('record')}>
             {status}
           </Text>
           {recording.status === 'recording' ? (
@@ -223,7 +278,7 @@ function RecordScreen({
         {silent === undefined ? (
           <Text
             dimColor={!clipped}
-            color={clipped ? 'red' : undefined}
+            color={clipped ? color('error') : undefined}
             bold={clipped}
             wrap="truncate"
           >
@@ -235,7 +290,7 @@ function RecordScreen({
                   : 'nothing yet')}
           </Text>
         ) : (
-          <Text bold color="yellow" wrap="truncate">
+          <Text bold color={color('error')} wrap="truncate">
             {silent}
           </Text>
         )}
@@ -255,6 +310,10 @@ function RecordScreen({
         </Box>
       </Box>
     )
+  }
+
+  if (state.silentTake !== undefined) {
+    return <SilentTake lines={state.silentTake} width={width} />
   }
 
   const now = new Date()
@@ -286,13 +345,17 @@ function RecordScreen({
         </Text>
         {sets.length === 0 ? (
           <Text dimColor wrap="truncate">
-            None yet. S saves slices to {directory}
+            None yet. S saves slices to{' '}
+            {shortPath(
+              directory,
+              width - 'None yet. S saves slices to '.length
+            )}
           </Text>
         ) : (
           sets.map((set) => (
             <Text key={set.folder} wrap="truncate">
               {'  '}
-              {set.name.padEnd(Math.min(28, width - 24))}
+              {fitCells(set.name, Math.max(8, Math.min(28, width - 24)))}
               <Text dimColor>
                 {setSummary(set)}
                 {'  '}
@@ -303,6 +366,37 @@ function RecordScreen({
         )}
         {more > 0 ? <Text dimColor>{`  and ${more} more`}</Text> : null}
       </Box>
+    </Box>
+  )
+}
+
+/**
+What the Record screen says after a silent take, in full, wrapped rather
+than cut: what happened, the remedy, and the keys. It stays until the next
+take.
+*/
+function SilentTake({
+  lines,
+  width,
+}: {
+  readonly lines: readonly string[]
+  readonly width: number
+}) {
+  const [first = '', ...rest] = lines
+  return (
+    <Box flexDirection="column" marginTop={1}>
+      {wrapText(`! ${first}`, width).map((line) => (
+        <Text key={line} bold color={color('error')}>
+          {line}
+        </Text>
+      ))}
+      {rest.map((paragraph) => (
+        <Box key={paragraph} flexDirection="column" marginTop={1}>
+          {wrapText(paragraph, width).map((line) => (
+            <Text key={line}>{line}</Text>
+          ))}
+        </Box>
+      ))}
     </Box>
   )
 }
@@ -336,7 +430,7 @@ function OpenScreen({
         return (
           <Text key={set.folder} inverse={chosen} wrap="truncate">
             {chosen ? '› ' : '  '}
-            {set.name.padEnd(Math.min(28, width - 26))}
+            {fitCells(set.name, Math.max(8, Math.min(28, width - 26)))}
             {setSummary(set)}
             {'  '}
             {ago(set.modified, now)}
@@ -448,11 +542,6 @@ function ChopScreen({
                     text: `${formatSeconds(slice.start / rate).replace(' s', '')}–${formatSeconds(slice.end / rate)}`,
                     style: {},
                   },
-                  {
-                    text: `${formatSeconds((slice.end - slice.start) / rate)} long`,
-                    style: { dim: true },
-                    drop: 2,
-                  },
                 ]
               : []),
             ...(slice && state.kind === 'instrument'
@@ -461,11 +550,17 @@ function ChopScreen({
                   loopText(loops[current], rate),
                 ]
               : []),
-            {
-              text: `hits ${Math.round(state.sensitivity * 100)}%`,
-              style: { dim: true },
-              drop: 3,
-            },
+            // How sensitive T was, once it has cut this take; an
+            // instrument's slices aren't hits.
+            ...(state.cutAtHits && state.kind === 'hits'
+              ? [
+                  {
+                    text: `sensitivity ${Math.round(state.sensitivity * 100)}%`,
+                    style: { dim: true },
+                    drop: 3,
+                  },
+                ]
+              : []),
             ...(slice && state.levelSlices
               ? [
                   {
@@ -499,7 +594,7 @@ export const fitting = (
   choices: readonly string[] | undefined,
   width: number
 ): string | undefined =>
-  choices?.find((choice) => [...choice].length <= width) ?? choices?.at(-1)
+  choices?.find((choice) => cellWidth(choice) <= width) ?? choices?.at(-1)
 
 /**
 What the Record screen says after "Press Enter".
@@ -511,9 +606,9 @@ The line under the recording: how to stop, and that the silence is
 trimmed when there is room for it.
 */
 export const stopHint = (width: number) => {
-  const full =
-    'Press Enter to stop. The silence at both ends is trimmed for you.'
-  return full.length <= width ? full : 'Press Enter to stop.'
+  // The footer already says Enter stops it.
+  const full = 'The silence at both ends is trimmed for you.'
+  return full.length <= width ? full : ''
 }
 
 /**
@@ -546,50 +641,54 @@ export const cutHint = (width: number): Segment[] => {
 }
 
 /**
-What the header shows in `width`: the sound output goes first when it is
-on, then the kind, then the name is cut short, so the screen's name and
-whether the take is saved always show.
+The header's parts: the app, the screen, the take's name and kind and
+whether it is saved, then only what is unusual (tSoundKit's header rules):
+no sound, and "→ tFx" while tFx plays the sound. The sound part is a
+problem and never dropped; the tFx part drops first, then the kind, and
+the name takes a short form before the line is cut.
 */
-export const fitHeader = (
-  header: {
-    readonly screen: string
-    readonly name: string | undefined
-    readonly instrument: boolean
-    readonly dirty: boolean
-    readonly sound: string
-    readonly soundOn: boolean
-  },
-  width: number
-): { name: string | undefined; instrument: boolean; sound: boolean } => {
-  const { screen, name, dirty, soundOn } = header
-  let { instrument } = header
-  let sound = true
-  const length = (shownName: string | undefined) =>
-    'tSampler  '.length +
-    screen.length +
-    (shownName === undefined
-      ? 0
-      : 2 +
-        [...shownName].length +
-        (instrument ? ' · instrument'.length : 0) +
-        (dirty ? ' (not saved)'.length : 0)) +
-    (sound ? 1 + header.sound.length : 0)
-  if (soundOn && length(name) > width) {
-    sound = false
-  }
-
-  if (length(name) > width) {
-    instrument = false
-  }
-
-  let shown = name
-  if (name !== undefined && length(name) > width) {
-    const room = Math.max(1, [...name].length - (length(name) - width) - 1)
-    shown = `${[...name].slice(0, room).join('')}…`
-  }
-
-  return { name: shown, instrument, sound }
-}
+export const headerPartsOf = ({
+  screen,
+  name,
+  instrument,
+  dirty,
+  soundOn,
+  player = 'player',
+  noPlayer,
+  sends,
+  fx,
+}: {
+  readonly screen: string
+  readonly name: string | undefined
+  readonly instrument: boolean
+  readonly dirty: boolean
+  readonly soundOn: boolean
+  readonly player?: string
+  readonly noPlayer?: boolean
+  /**
+  The sound goes only to tFx, as with `--output none`.
+  */
+  readonly sends?: boolean
+  readonly fx?: HubState
+}): HeaderPart[] =>
+  headerParts([
+    { text: 'tSampler', bold: true, color: ink('cyan') },
+    { text: screen, bold: true },
+    name !== undefined && {
+      text: name,
+      short: truncateCells(name, 12),
+      shorten: 1,
+    },
+    name !== undefined &&
+      instrument && { text: 'instrument', dim: true, drop: 2 },
+    name !== undefined && dirty && { text: '(not saved)', color: 'wait' },
+    soundPart({
+      player,
+      noPlayer,
+      off: !noPlayer && (!soundOn || (sends === true && fx === undefined)),
+    }),
+    fxPart(fx),
+  ])
 
 /**
 A part of a status line. Parts with a higher `drop` go first when the line
@@ -602,7 +701,7 @@ export type Part = {
   keep?: boolean
 }
 
-const PART_GAP = '  ·  '
+const PART_GAP = ' · '
 
 /**
 The parts that fit in `width`, joined with dots: the ones with the highest
@@ -613,7 +712,7 @@ export const fitParts = (parts: readonly Part[], width: number): Segment[] => {
   const length = (list: readonly Part[]) => {
     let total = PART_GAP.length * Math.max(0, list.length - 1)
     for (const part of list) {
-      total += [...part.text].length
+      total += cellWidth(part.text)
     }
 
     return total
@@ -665,44 +764,6 @@ const loopText = (loop: Range | undefined, rate: number): Part =>
       }
 
 /**
-The keys the help's page line names: the arrows move the note and the cursor
-here, so only Page Up and Page Down turn the pages.
-*/
-const HELP_PAGE_KEYS: HelpPageKeys = ['PgUp', 'PgDn']
-
-/**
-Every key, on as many pages as the height needs, turned with Page Up and
-Page Down only.
-*/
-function Help({ width, height }: { width: number; height: number }) {
-  const pages = layoutHelp(HELP_SECTIONS, { width, height }).pages.length
-  const [page, setPage] = useState(0)
-  useInput(
-    (_input, key) => {
-      const step = key.pageUp || key.pageDown ? helpPageStep(key) : 0
-      if (step !== 0) {
-        // The window may have grown since, leaving fewer pages.
-        setPage((previous) =>
-          Math.max(0, Math.min(pages - 1, Math.min(previous, pages - 1) + step))
-        )
-      }
-    },
-    { isActive: pages > 1 }
-  )
-
-  return (
-    <HelpScreen
-      sections={HELP_SECTIONS}
-      width={width}
-      height={height}
-      keyColor="cyan"
-      page={page}
-      pageKeys={HELP_PAGE_KEYS}
-    />
-  )
-}
-
-/**
 A key in the footer: the keys, what they do, and how soon the hint goes
 when the window is narrow (higher goes first; 0 always stays).
 */
@@ -721,6 +782,12 @@ const FOOTERS = {
     ['Tab', 'chop', 1],
     ['?', 'help', 0],
     ['Ctrl+C', 'quit', 1],
+  ],
+  recordSilent: [
+    ['Enter', 'record', 0],
+    ['Shift+Z', 'open it', 1],
+    ['?', 'help', 0],
+    ['Ctrl+C', 'quit', 2],
   ],
   recording: [
     ['Enter', 'stop', 0],
@@ -751,15 +818,13 @@ const FOOTERS = {
   open: [
     ['↑ ↓', 'choose', 0],
     ['Enter', 'open', 0],
+    ['Space', 'hear it', 2],
     ['Esc', 'back', 1],
-  ],
-  help: [
-    ['? or Esc', 'close', 0],
-    ['Ctrl+C', 'quit', 1],
   ],
   naming: [
     ['Enter', 'save', 0],
     ['Esc', 'cancel', 0],
+    ['→', 'keep and type on', 3],
     ['Ctrl+U', 'clear', 1],
     ['Ctrl+W', 'word', 2],
   ],
@@ -775,12 +840,12 @@ export const footerKind = (state: SamplerState): FooterKind => {
     return 'naming'
   }
 
-  if (state.showHelp) {
-    return 'help'
-  }
-
   if (state.recording !== undefined) {
     return 'recording'
+  }
+
+  if (state.screen === 'record' && state.silentTake !== undefined) {
+    return 'recordSilent'
   }
 
   if (state.screen === 'record') {
@@ -809,7 +874,7 @@ export const footerText = (
   )
   const text = (list: readonly Hint[]) =>
     list.map(([keys, label]) => `${keys} ${label}`).join('  ')
-  while ([...text(hints)].length > width) {
+  while (cellWidth(text(hints)) > width) {
     const worst = Math.max(...hints.map((hint) => hint[2]))
     if (worst === 0) {
       break
@@ -822,12 +887,35 @@ export const footerText = (
   return text(hints)
 }
 
+/**
+A key typed while a save asks for the name.
+*/
+const typeKey = (sampler: Sampler, character: string, key: Key): void => {
+  if ((character === 'c' && key.ctrl) || key.escape) {
+    sampler.typeName('', 'escape')
+  } else if (key.return) {
+    sampler.typeName('', 'return')
+  } else if (key.backspace || key.delete) {
+    sampler.typeName('', 'backspace')
+  } else if (key.rightArrow || key.end) {
+    sampler.typeName('', 'keep')
+  } else if (character === 'u' && key.ctrl) {
+    sampler.typeName('', 'clear')
+  } else if (character === 'w' && key.ctrl) {
+    sampler.typeName('', 'word')
+  } else if (!key.ctrl && !key.meta) {
+    sampler.typeName(character, undefined)
+  }
+}
+
 export default function App({
   sampler,
-  outputName,
   soundOn,
+  player,
+  noPlayer,
+  sends,
+  send,
   directory,
-  notice,
   size,
 }: AppProps) {
   const state = useSyncExternalStore(sampler.subscribe, sampler.getState)
@@ -850,83 +938,114 @@ export default function App({
     }
   }, [sampler])
 
-  // The start-up notice (no recorder, no sound) stays until the first key.
-  const [showNotice, setShowNotice] = useState(notice !== undefined)
+  const problem = useMessages(sampler.problems)
+  const fx = useFxState(send)
+  // The header, the message and the footer take a row each.
+  const body = rows - 3
+  // The problems from start-up are listed again under the keys.
+  const helpNotes = sampler.problems.recall()
+  const helpPages = layoutHelp(HELP_SECTIONS, {
+    width: inner,
+    height: body,
+    notes: helpNotes,
+  }).pages.length
+  const [helpPage, setHelpPage] = useState(0)
+
+  const tooSmall = isTooSmall({ columns, rows }, MINIMUM)
+  /**
+  One key: typed into the name, turning the help's pages, Ctrl+Z, or what
+  it means to the sampler. Returns whether the sampler was given an action.
+  */
+  const handleKey = (character: string, characterKey: Key): boolean => {
+    // Behind the too-small screen only Ctrl+C, Ctrl+Z and Esc act.
+    if (tooSmall && !tooSmallAllows(character, characterKey)) {
+      return false
+    }
+
+    if (sampler.getState().saveName !== undefined) {
+      if (characterKey.eventType !== 'release') {
+        typeKey(sampler, character, characterKey)
+      }
+
+      return false
+    }
+
+    // While the help is open its page keys turn its pages, and nothing
+    // behind it acts on them.
+    if (sampler.getState().showHelp && helpOwnsKey(characterKey, helpPages)) {
+      const step = helpPageStep(characterKey)
+      setHelpPage((page) => turnHelpPage(page, step, helpPages))
+      return false
+    }
+
+    if (character === 'z' && characterKey.ctrl) {
+      if (characterKey.eventType !== 'release') {
+        sampler.suspend(async () => suspendToShell(suspendTerminal))
+      }
+
+      return false
+    }
+
+    const action = actionFor(character, characterKey, sampler.getState().screen)
+    if (action === undefined) {
+      return false
+    }
+
+    if (action === 'help') {
+      // The help opens on its first page.
+      setHelpPage(0)
+    }
+
+    sampler.act(action, characterKey.eventType)
+    return true
+  }
 
   useInput((input, key) => {
-    setShowNotice(false)
     // Several keys can come at once (a paste, or fast typing), and S among
     // them starts the name: the keys after it are the name.
     for (const [character, characterKey] of splitKeys(input, key)) {
-      if (sampler.getState().saveName !== undefined) {
-        if (characterKey.eventType === 'release') {
-          continue
-        }
-
-        if (character === 'c' && characterKey.ctrl) {
-          sampler.typeName('', 'escape')
-        } else if (characterKey.return) {
-          sampler.typeName('', 'return')
-        } else if (characterKey.escape) {
-          sampler.typeName('', 'escape')
-        } else if (characterKey.backspace || characterKey.delete) {
-          sampler.typeName('', 'backspace')
-        } else if (character === 'u' && characterKey.ctrl) {
-          sampler.typeName('', 'clear')
-        } else if (character === 'w' && characterKey.ctrl) {
-          sampler.typeName('', 'word')
-        } else if (!characterKey.ctrl && !characterKey.meta) {
-          sampler.typeName(character, undefined)
-        }
-
-        continue
-      }
-
-      if (character === 'z' && characterKey.ctrl) {
-        suspendToShell(suspendTerminal).catch((error: unknown) => {
-          console.error(
-            error instanceof CannotSuspendError
-              ? `${error.message}: this terminal has no job control`
-              : String(error)
-          )
-        })
-        continue
-      }
-
-      const action = actionFor(
-        character,
-        characterKey,
-        sampler.getState().screen
-      )
-      if (action !== undefined) {
-        sampler.act(action)
+      if (!handleKey(character, characterKey)) {
+        // Any other key takes back a press-again question.
+        sampler.hear(characterKey.eventType)
       }
     }
   })
 
-  if (columns < MIN_COLUMNS || rows < MIN_ROWS) {
+  if (tooSmall) {
     return (
-      <Box flexDirection="column">
-        <Text bold>tSampler needs a bigger window</Text>
-        <Text>
-          It's {columns}×{rows}; make it at least {MIN_COLUMNS}×{MIN_ROWS}.
-        </Text>
-        <Text dimColor>Ctrl+C quits.</Text>
-      </Box>
+      <TooSmallScreen
+        app="tSampler"
+        columns={columns}
+        rows={rows}
+        minimum={MINIMUM}
+        keepsGoing={
+          state.recording === undefined
+            ? state.playing === undefined
+              ? undefined
+              : 'The sound keeps playing.'
+            : 'The recording keeps going.'
+        }
+      />
     )
   }
 
-  const sound = soundOn ? `sound: ${outputName}` : 'sound: off'
   const screenName: Record<SamplerState['screen'], string> = {
     record: 'Record',
     chop: 'Chop',
     open: 'Load',
   }
-  // The header, the message and the footer take a row each.
-  const body = rows - 3
   let main: React.ReactNode
   if (state.showHelp) {
-    main = <Help width={inner} height={body} />
+    main = (
+      <HelpScreen
+        sections={HELP_SECTIONS}
+        width={inner}
+        height={body}
+        keyColor={ink('cyan')}
+        notes={helpNotes}
+        page={turnHelpPage(helpPage, 0, helpPages)}
+      />
+    )
   } else if (state.screen === 'chop' && state.take) {
     main = (
       <ChopScreen state={state} sampler={sampler} width={inner} height={body} />
@@ -945,20 +1064,24 @@ export default function App({
   }
 
   let message: React.ReactNode = <Text> </Text>
+  const showsCutHint =
+    state.saveName === undefined &&
+    state.message === undefined &&
+    problem === undefined &&
+    !state.showHelp &&
+    state.screen === 'chop' &&
+    state.take !== undefined &&
+    sampler.slices().length === 1
   if (state.saveName === undefined) {
-    const text = state.message ?? (showNotice ? notice : undefined)
-    if (
-      text === undefined &&
-      !state.showHelp &&
-      state.screen === 'chop' &&
-      state.take &&
-      sampler.slices().length === 1
-    ) {
+    const text = state.message
+    if (showsCutHint) {
       message = <Line segments={cutHint(inner)} />
-    } else if (text !== undefined) {
+    } else if (text === undefined) {
+      message = <MessageLine message={problem} width={inner} />
+    } else {
       message = (
         <Text
-          color={state.confirm === undefined ? undefined : 'yellow'}
+          color={state.confirm === undefined ? undefined : color('wait')}
           wrap="truncate"
         >
           {text}
@@ -966,60 +1089,51 @@ export default function App({
       )
     }
   } else {
+    const target = sampler.saveTarget(state.saveName)
     message = (
       <Text wrap="truncate">
-        Save as: <Text bold>{state.saveName}</Text>
+        Save as:{' '}
+        <Text bold inverse={state.saveNameSuggested}>
+          {state.saveName}
+        </Text>
         <Text inverse> </Text>
+        <Text dimColor>
+          {'  → '}
+          {target.name}
+          {target.replaces ? ' (replaces it)' : ''}
+        </Text>
       </Text>
     )
   }
 
-  const header = fitHeader(
-    {
-      screen: screenName[state.screen],
-      name: state.take ? (state.name ?? 'new take') : undefined,
-      instrument: state.kind === 'instrument',
-      dirty: state.dirty,
-      sound,
-      soundOn,
-    },
-    inner
-  )
   return (
     <Box flexDirection="column" paddingX={1} height={rows}>
-      <Box justifyContent="space-between">
-        <Text wrap="truncate">
-          <Text bold color="cyan">
-            tSampler
-          </Text>
-          {'  '}
-          <Text bold>{screenName[state.screen]}</Text>
-          {header.name === undefined ? null : (
-            <>
-              {'  '}
-              {header.name}
-              {header.instrument ? <Text dimColor> · instrument</Text> : null}
-              {state.dirty ? <Text color="yellow"> (not saved)</Text> : null}
-            </>
-          )}
-        </Text>
-        {header.sound ? (
-          <Text dimColor wrap="truncate">
-            {' '}
-            {sound}
-          </Text>
-        ) : null}
-      </Box>
+      <HeaderLine
+        width={inner}
+        parts={headerPartsOf({
+          screen: state.showHelp ? 'Help' : screenName[state.screen],
+          name: state.take ? (state.name ?? 'new take') : undefined,
+          instrument: state.kind === 'instrument',
+          dirty: state.dirty,
+          soundOn,
+          player,
+          noPlayer,
+          sends,
+          fx,
+        })}
+      />
       <Box flexDirection="column" flexGrow={1}>
         {main}
       </Box>
       {message}
       <Text dimColor wrap="truncate">
-        {footerText(
-          footerKind(state),
-          inner,
-          state.sets.length === 0 ? ['L or `'] : []
-        )}
+        {state.showHelp && state.saveName === undefined
+          ? helpFooterText(helpPages)
+          : footerText(footerKind(state), inner, [
+              ...(state.sets.length === 0 ? ['L or `'] : []),
+              // The line above already names the cut keys.
+              ...(showsCutHint ? ['M', 'T', 'E'] : []),
+            ])}
       </Text>
     </Box>
   )

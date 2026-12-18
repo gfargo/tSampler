@@ -24,7 +24,7 @@ export const SHARED: Partial<Record<SharedAction, ActionKeys>> = keyMap({
   takeBackNote: { label: 'Take back the last change' },
   takeBackLayer: undefined,
   bringBack: { label: 'Bring back the last change taken back' },
-  clear: { label: 'Clear every marker' },
+  clear: { label: 'Clear every marker (press twice)' },
   tempoDown: undefined,
   tempoUp: undefined,
   tapTempo: undefined,
@@ -39,7 +39,7 @@ export const SHARED: Partial<Record<SharedAction, ActionKeys>> = keyMap({
       { char: '/', shift: false },
     ],
   },
-  silence: { label: 'Stop the sound, or go back' },
+  silence: { label: 'Put away a problem, stop the sound, or go back' },
 })
 
 const SHARED_ACTIONS: Partial<Record<SharedAction, Action>> = {

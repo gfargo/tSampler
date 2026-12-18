@@ -118,6 +118,8 @@ export class FakeRecorder {
     }
 
     let end: RecordingEnd | undefined = this.endAtStart
+    // Safe to call more than once, as tSoundKit's is: one stop.
+    let stopping: Promise<Float32Array> | undefined
     const recording: Recording = {
       recorder: 'fake',
       sampleRate: RATE,
@@ -131,9 +133,12 @@ export class FakeRecorder {
         return end
       },
       stop: async () => {
-        this.stopped++
-        end ??= { kind: 'stopped' }
-        return data
+        stopping ??= (async () => {
+          this.stopped++
+          end ??= { kind: 'stopped' }
+          return data
+        })()
+        return stopping
       },
     }
     if (end !== undefined) {
@@ -147,6 +152,32 @@ export class FakeRecorder {
 
 export const temporaryDirectory = () =>
   fs.mkdtempSync(path.join(os.tmpdir(), 'tsampler-'))
+
+/**
+Press-again questions for tests: each press comes a second after the last,
+so two presses in a row are two presses and not auto-repeat, and the short
+wait that tells them apart is over at once. The question's own few seconds
+are real, and don't hold the tests up.
+*/
+export const quickConfirm = (): NonNullable<SamplerOptions['confirm']> => {
+  let clock = 0
+  return {
+    now() {
+      clock += 1000
+      return clock
+    },
+    setTimer(callback, ms) {
+      const timer = setTimeout(callback, ms)
+      timer.unref()
+      if (ms < 1000) {
+        clearTimeout(timer)
+        callback()
+      }
+
+      return timer
+    },
+  }
+}
 
 export const makeSampler = (
   options: Partial<SamplerOptions> & { recorder?: FakeRecorder } = {}
@@ -162,6 +193,10 @@ export const makeSampler = (
     now: () => new Date(2026, 11, 14, 21, 30),
     onQuit() {
       quits++
+    },
+    confirm: quickConfirm(),
+    defer(run) {
+      run()
     },
     ...options,
   })

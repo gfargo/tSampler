@@ -2,6 +2,7 @@ import { stripVTControlCharacters } from 'node:util'
 import test from 'ava'
 import { render } from 'ink-testing-library'
 import React from 'react'
+import type { fxPart } from '@gfargo/tsoundkit/header'
 import App, { MIN_COLUMNS, MIN_ROWS } from '../ui/app.js'
 import {
   columnOf,
@@ -10,6 +11,8 @@ import {
   waveformRows,
 } from '../ui/waveform.js'
 import { delay, hits, makeSampler, RATE, tones } from './helpers.js'
+
+type HubState = NonNullable<Parameters<typeof fxPart>[0]>
 
 const strip = (text = '') => stripVTControlCharacters(text)
 
@@ -22,7 +25,6 @@ const renderApp = (
     <App
       soundOn
       sampler={made.sampler}
-      outputName="pacat"
       directory={made.directory}
       size={size ?? { columns: 80, rows: 24 }}
     />
@@ -35,7 +37,8 @@ test('it opens on the Record screen', (t) => {
   const frame = strip(lastFrame())
   t.regex(frame, /tSampler {2}Record/v)
   t.regex(frame, /Press Enter to record from the mic/v)
-  t.regex(frame, /sound: pacat/v)
+  // A working player is the usual: the header doesn't name it.
+  t.notRegex(frame, /sound/v)
   t.regex(frame, /None yet\. S saves slices to /v)
   unmount()
 })
@@ -47,13 +50,10 @@ test('a take shows as a wave with numbered slices', async (t) => {
   stdin.write('t')
   await delay(20)
   const frame = strip(lastFrame())
-  t.regex(frame, /Chop {2}loop \(not saved\)/v)
+  t.regex(frame, /Chop {2}loop {2}\(not saved\)/v)
   t.regex(frame, /▼1.+▼2.+▼3/v)
   t.regex(frame, /█/v)
-  t.regex(
-    frame,
-    /Slice 1 of 3 {2}· {2}0\.\d\d–1\.\d\d s {2}· {2}0\.\d\d s long/v
-  )
+  t.regex(frame, /Slice 1 of 3 · 0\.\d\d–1\.\d\d s · sensitivity 50%/v)
   t.regex(frame, /Found 3 hits at 50%/v)
   unmount()
 })
@@ -64,9 +64,19 @@ test('S shows the name being typed', async (t) => {
   await delay(20)
   stdin.write('s')
   await delay(20)
+  t.regex(
+    strip(lastFrame()),
+    /Save as: take-20261214-2130 {3}→ take-20261214-2130/v
+  )
+  // → keeps the suggestion to type on after it.
+  stdin.write('\u{1B}[C')
+  await delay(20)
   stdin.write('x')
   await delay(20)
-  t.regex(strip(lastFrame()), /Save as: take-20261214-2130x/v)
+  t.regex(
+    strip(lastFrame()),
+    /Save as: take-20261214-2130x {3}→ take-20261214-2130x/v
+  )
   t.is(sampler.getState().saveName, 'take-20261214-2130x')
   unmount()
 })
@@ -96,23 +106,47 @@ test('/ shows every key too, and closes them again', async (t) => {
   unmount()
 })
 
-test('the help pages on Page Up and Page Down only, not the arrows', async (t) => {
+test('the help turns its pages on the arrows and Page Up/Down, and names them', async (t) => {
   const { lastFrame, stdin, sampler, unmount } = renderApp({
     columns: 100,
     rows: 16,
   })
+  sampler.setTake({ data: hits([0.5, 1, 1.5]), sampleRate: RATE })
+  await delay(20)
+  const { cursor } = sampler.getState()
   stdin.write('?')
   await delay(20)
   const first = strip(lastFrame())
-  t.regex(first, /PgDn/v)
-  t.notRegex(first, /↓/v)
+  t.regex(first, /tSampler {2}Help/v)
+  t.regex(first, /PgUp PgDn turn pages {2}\? or Esc closes help/v)
   stdin.write('\u{1B}[B')
+  await delay(20)
+  const second = strip(lastFrame())
+  t.not(second, first)
+  // The arrow turned the page; nothing behind the help moved.
+  t.is(sampler.getState().cursor, cursor)
+  stdin.write('\u{1B}[5~')
   await delay(20)
   t.is(strip(lastFrame()), first)
   stdin.write('\u{1B}[6~')
   await delay(20)
-  t.not(strip(lastFrame()), first)
+  t.is(strip(lastFrame()), second)
   t.true(sampler.getState().showHelp)
+  unmount()
+})
+
+test('Enter stops a recording with the help open, and closes the help', async (t) => {
+  const { stdin, sampler, unmount } = renderApp()
+  stdin.write('\r')
+  await delay(20)
+  stdin.write('?')
+  await delay(20)
+  t.true(sampler.getState().showHelp)
+  stdin.write('\r')
+  await delay(50)
+  t.is(sampler.getState().recording, undefined)
+  t.false(sampler.getState().showHelp)
+  t.is(sampler.getState().screen, 'chop')
   unmount()
 })
 
@@ -145,7 +179,8 @@ test('the meter shows while recording', async (t) => {
   const frame = strip(lastFrame())
   t.regex(frame, /● Recording with fake {3}2\.50 s/v)
   t.regex(frame, /-6 dB/v)
-  t.regex(frame, /Press Enter to stop/v)
+  t.regex(frame, /The silence at both ends is trimmed for you/v)
+  t.notRegex(frame, /Press Enter to stop/v)
   unmount()
 })
 
@@ -155,6 +190,31 @@ test('a small window asks for more room', (t) => {
     rows: MIN_ROWS,
   })
   t.regex(strip(lastFrame()), /tSampler needs a bigger window/v)
+  unmount()
+})
+
+test('behind the too-small screen only Ctrl+C, Ctrl+Z and Esc act', async (t) => {
+  const { sampler, stdin, quits, unmount } = renderApp({
+    columns: MIN_COLUMNS - 1,
+    rows: MIN_ROWS,
+  })
+  sampler.setTake({ data: hits([0.5, 1, 1.5]), sampleRate: RATE })
+  await delay(20)
+  for (const key of ['t', 'm', '\r', '?', 's', '\u{1B}[C']) {
+    stdin.write(key)
+    // eslint-disable-next-line no-await-in-loop -- one key at a time
+    await delay(10)
+  }
+
+  const state = sampler.getState()
+  t.deepEqual(state.markers, [])
+  t.is(state.recording, undefined)
+  t.false(state.showHelp)
+  t.is(state.saveName, undefined)
+  t.is(state.cursor, state.trim.start)
+  stdin.write('\u{3}')
+  await delay(20)
+  t.is(quits(), 1)
   unmount()
 })
 
@@ -213,7 +273,8 @@ test('keys typed in one go after S go into the name', async (t) => {
   await delay(20)
   stdin.write('sx')
   await delay(20)
-  t.is(sampler.getState().saveName, 'take-20261214-2130x')
+  // The first key replaced the suggested name.
+  t.is(sampler.getState().saveName, 'x')
   // X went into the name instead of removing a cut.
   t.is(sampler.slices().length, 3)
   unmount()
@@ -229,11 +290,11 @@ test('an instrument shows the note of the slice under the cursor', async (t) => 
   stdin.write('k')
   await delay(20)
   let frame = strip(lastFrame())
-  t.regex(frame, /Chop {2}chord · instrument \(not saved\)/v)
-  t.regex(frame, /Slice 1 of 3 {2}· .+ {2}· {2}note A3/v)
+  t.regex(frame, /Chop {2}chord {2}instrument {2}\(not saved\)/v)
+  t.regex(frame, /Slice 1 of 3 · .+ · note A3/v)
   stdin.write(']')
   await delay(20)
-  t.regex(strip(lastFrame()), /Slice 2 of 3 {2}· .+note C4/v)
+  t.regex(strip(lastFrame()), /Slice 2 of 3 · .+note C4/v)
   // Up arrow.
   stdin.write('\u{1B}[A')
   await delay(20)
@@ -294,7 +355,6 @@ test('the saved sets say which are instruments', async (t) => {
     <App
       soundOn
       sampler={made.sampler}
-      outputName="pacat"
       directory={made.directory}
       size={{ columns: 80, rows: 24 }}
     />
@@ -348,7 +408,6 @@ test('the Load screen marks the chosen set', async (t) => {
     <App
       soundOn
       sampler={made.sampler}
-      outputName="pacat"
       directory={made.directory}
       size={{ columns: 80, rows: 24 }}
     />
@@ -365,29 +424,78 @@ test('the Load screen marks the chosen set', async (t) => {
   await delay(20)
   t.is(chosen().length, 1)
   t.not(chosen()[0], before)
-  t.regex(strip(lastFrame()), /↑ ↓ choose {2}Enter open {2}Esc back/v)
+  t.regex(
+    strip(lastFrame()),
+    /↑ ↓ choose {2}Enter open {2}Space hear it {2}Esc back/v
+  )
   unmount()
 })
 
-test('the start-up notice stays until the first key', async (t) => {
+test('a start-up problem stays until Esc, and the help lists it again', async (t) => {
   const made = makeSampler()
+  made.sampler.problems.problem('No recorder is installed', { id: 'recorder' })
   const { lastFrame, stdin, unmount } = render(
     <App
       sampler={made.sampler}
       soundOn={false}
-      outputName="none"
       directory={made.directory}
-      notice="No recorder is installed"
       size={{ columns: 80, rows: 24 }}
     />
   )
   let frame = strip(lastFrame())
-  t.regex(frame, /No recorder is installed/v)
+  t.regex(frame, /! No recorder is installed/v)
   t.regex(frame, /sound: off/v)
-  stdin.write('?')
+  // Other keys leave it.
+  stdin.write('q')
   await delay(20)
+  t.regex(strip(lastFrame()), /! No recorder is installed/v)
+  stdin.write('\u{1B}')
+  await delay(80)
   frame = strip(lastFrame())
   t.notRegex(frame, /No recorder is installed/v)
+  stdin.write('?')
+  await delay(20)
+  // On the help's last page, under the keys.
+  stdin.write('\u{1B}[6~')
+  await delay(20)
+  stdin.write('\u{1B}[6~')
+  await delay(20)
+  t.regex(strip(lastFrame()), /! No recorder is installed/v)
+  unmount()
+})
+
+test('the header says → tFx only while tFx plays the sound', async (t) => {
+  const made = makeSampler()
+  let listener: ((state: HubState | undefined) => void) | undefined
+  const send = {
+    state: undefined as HubState | undefined,
+    onStateChange(each: (state: HubState | undefined) => void) {
+      listener = each
+      return () => {
+        listener = undefined
+      }
+    },
+  }
+  const { lastFrame, unmount } = render(
+    <App
+      soundOn
+      sends
+      send={send}
+      sampler={made.sampler}
+      directory={made.directory}
+      size={{ columns: 80, rows: 24 }}
+    />
+  )
+  // --output none and no tFx: nothing is heard.
+  let header = strip(lastFrame()).split('\n', 1)[0]!
+  t.regex(header, /sound: off/v)
+  t.notRegex(header, /tFx/v)
+  send.state = { type: 'state', strip: 'tSampler', look: 'Dub', delay: 0 }
+  listener?.(send.state)
+  await delay(20)
+  header = strip(lastFrame()).split('\n', 1)[0]!
+  t.regex(header, /→ tFx Dub/v)
+  t.notRegex(header, /sound: off/v)
   unmount()
 })
 

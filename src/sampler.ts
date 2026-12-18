@@ -1,4 +1,3 @@
-import os from 'node:os'
 import path from 'node:path'
 import process from 'node:process'
 import type {
@@ -19,8 +18,10 @@ import {
   normalizeMarkers,
   readSliceManifest,
   removeNearestMarker,
+  SAFE_NAME_LENGTH,
   safeName,
   saveSliceSet,
+  sliceSetName,
   sliceIndexAt,
   slicesOf,
   trimRange,
@@ -29,6 +30,14 @@ import {
   type SliceSetEntry,
 } from '@gfargo/tsoundkit/slices'
 import { writeFileAtomic } from '@gfargo/tsoundkit/autosave'
+import {
+  ConfirmTwice,
+  type ConfirmTwiceOptions,
+} from '@gfargo/tsoundkit/confirm'
+import type { KeyEventType } from '@gfargo/tsoundkit/key-tracker'
+import { MessageBoard } from '@gfargo/tsoundkit/messages'
+import { homeShort } from '@gfargo/tsoundkit/text'
+import { CannotSuspendError } from '@gfargo/tsoundkit/terminal'
 import { encodeWav, resample } from '@gfargo/tsoundkit/wav'
 import type { Playing, PlayOptions } from './audio/player.js'
 import { findLoop, loopIn, minLoopFrames, withLoop } from './loop.js'
@@ -61,9 +70,10 @@ export type RecordingState = {
 
 /**
 A question waiting for the same key again: going on would lose slices that
-haven't been saved.
+haven't been saved, or clear every marker. It lapses after a few seconds or
+on any other key (tSoundKit's ConfirmTwice).
 */
-export type Confirm = 'record' | 'open' | 'quit'
+export type Confirm = 'record' | 'open' | 'quit' | 'clear'
 
 export type SamplerState = {
   readonly screen: Screen
@@ -95,6 +105,11 @@ export type SamplerState = {
   */
   readonly sensitivity: number
   /**
+  Whether T (or , and .) has cut this take at its hits, so the status line
+  says how sensitive that was.
+  */
+  readonly cutAtHits: boolean
+  /**
   The set this take was opened from or saved as.
   */
   readonly name: string | undefined
@@ -110,6 +125,15 @@ export type SamplerState = {
   The name being typed for a save.
   */
   readonly saveName: string | undefined
+  /**
+  Whether `saveName` is still the name S suggested: the first key typed
+  replaces it rather than adding to it.
+  */
+  readonly saveNameSuggested: boolean
+  /**
+  A save is under way: keys wait until it is done.
+  */
+  readonly saving: boolean
   readonly sets: readonly SliceSetEntry[]
   readonly selected: number
   readonly confirm: Confirm | undefined
@@ -130,6 +154,12 @@ export type SamplerState = {
   sets.
   */
   readonly loops: readonly Range[]
+  /**
+  What the Record screen says after a take that came in silent, line by
+  line, until the next take: what happened, what to do, and that Shift+Z
+  opens it anyway.
+  */
+  readonly silentTake: readonly string[] | undefined
 }
 
 /**
@@ -183,7 +213,22 @@ export type SamplerOptions = {
   `process.platform`).
   */
   platform?: NodeJS.Platform
+  /**
+  For tests: the clock and timers of the press-again questions.
+  */
+  confirm?: ConfirmTwiceOptions
+  /**
+  Run a save a moment later, once "Saving…" is on the screen: a long take
+  takes a while to write. For tests, run it at once.
+  */
+  defer?: (run: () => void) => void
 }
+
+/**
+How long a save waits for "Saving…" to be drawn, in ms: a little over one
+of Ink's frames.
+*/
+export const SAVE_PAINT_MS = 50
 
 type Snapshot = Pick<
   SamplerState,
@@ -244,17 +289,18 @@ export const withoutLastWord = (name: string): string => {
 }
 
 /**
-What to say about a take with no sound in it. A take that is exactly zero
-all through on a Mac is what macOS records when the terminal hasn't been
-allowed to use the microphone, so that gets the setting to change.
+What to do about a take with no sound in it, the remedy first. A take that
+is exactly zero all through on a Mac is what macOS records when the
+terminal hasn't been allowed to use the microphone, so that gets the
+setting to change.
 */
 export const silentTakeAdvice = (
   data: Float32Array,
   platform: NodeJS.Platform = process.platform
 ): string =>
   platform === 'darwin' && data.every((sample) => sample === 0)
-    ? 'nothing came in, so allow your terminal in System Settings > Privacy & Security > Microphone and restart it'
-    : 'it is silent, so check the mic or try --input'
+    ? 'Allow your terminal in System Settings > Privacy & Security > Microphone, then quit and reopen the terminal: macOS sends silence until it is allowed.'
+    : 'Check that the mic is on and not muted, or try another recorder with --input.'
 
 /**
 How long a recording reads exactly zero from the start before tSampler says
@@ -323,17 +369,6 @@ export const addLevel = (
 */
 export const slicesText = (count: number) =>
   `${count} ${count === 1 ? 'slice' : 'slices'}`
-
-/**
-`folder` with the home folder as ~.
-*/
-const homeShort = (folder: string) => {
-  const home = os.homedir()
-  return home.length > 1 &&
-    (folder === home || folder.startsWith(home + path.sep))
-    ? `~${folder.slice(home.length)}`
-    : folder
-}
 
 /**
 The shortest slice a trim leaves at either end, in frames, as for a marker
@@ -432,6 +467,7 @@ export class Sampler {
     cursor: 0,
     view: EMPTY,
     sensitivity: 0.5,
+    cutAtHits: false,
     name: undefined,
     folder: undefined,
     dirty: false,
@@ -439,6 +475,8 @@ export class Sampler {
     playing: undefined,
     message: undefined,
     saveName: undefined,
+    saveNameSuggested: false,
+    saving: false,
     sets: [],
     selected: 0,
     confirm: undefined,
@@ -446,15 +484,34 @@ export class Sampler {
     kind: 'hits',
     noteOverrides: NO_NOTES,
     loops: [],
+    silentTake: undefined,
   }
 
   private readonly listeners = new Set<() => void>()
   private history: Snapshot[] = []
   /**
+  The cuts, trim and levels as last saved or opened, so taking back to
+  them reads as saved again.
+  */
+  private saved: Snapshot | undefined
+  /**
   Changes Backspace took back, the last one last, for Ctrl+Y.
   */
   private future: Snapshot[] = []
   private recording: Recording | undefined
+  /**
+  The last take, when it came in silent: Shift+Z on the Record screen
+  opens it anyway.
+  */
+  private quietTake: Take | undefined
+  /**
+  A save waiting for "Saving…" to be drawn, so closing can finish it.
+  */
+  private pendingSave: (() => void) | undefined
+  /**
+  The recorder on its way up, so closing can wait for it and stop it.
+  */
+  private starting: Promise<StartedRecording> | undefined
   private live = { peak: 0, seconds: 0 }
   private levels: { values: number[]; seconds: number; dropped: number } = {
     values: [],
@@ -487,8 +544,27 @@ export class Sampler {
   */
   private heard = false
 
+  private readonly confirmTwice: ConfirmTwice
+  /**
+  Problems that stay until Esc or until they clear, such as no recorder or
+  no sound from start-up. The message line shows them when nothing else is
+  said, and the help lists them again.
+  */
+  readonly problems = new MessageBoard()
+
   constructor(private readonly options: SamplerOptions) {
     this.state = { ...this.state, sets: this.readSets() }
+    this.confirmTwice = new ConfirmTwice({
+      ...options.confirm,
+      onCancel: ({ message }) => {
+        // Take the question down, unless something else has been said since.
+        this.set({
+          confirm: undefined,
+          message:
+            this.state.message === message ? undefined : this.state.message,
+        })
+      },
+    })
   }
 
   subscribe = (listener: () => void): (() => void) => {
@@ -636,15 +712,46 @@ export class Sampler {
   }
 
   /**
-  Ask for a key's meaning. Unknown actions are ignored.
+  Ctrl+Z: hand the terminal back to the shell with `suspend`, except while
+  recording, when the recorder would go on without tSampler reading it.
   */
-  act(action: Action): void {
-    const { confirm } = this.state
-    // A question holds only for the very next key.
-    if (confirm !== undefined) {
-      this.set({ confirm: undefined })
+  suspend(suspend: () => Promise<void>): void {
+    if (this.state.recording !== undefined) {
+      this.set({
+        message: 'Recording: Enter stops it before Ctrl+Z suspends',
+      })
+      return
     }
 
+    suspend().catch((error: unknown) => {
+      this.set({
+        message:
+          error instanceof CannotSuspendError
+            ? `${error.message}: this terminal has no job control`
+            : `Couldn't suspend: ${String(error)}`,
+      })
+    })
+  }
+
+  /**
+  Hear a key that means nothing here, or its release: any key but the one a
+  question waits for takes the question back.
+  */
+  hear(type?: KeyEventType): void {
+    this.confirmTwice.key(undefined, type)
+  }
+
+  /**
+  Ask for a key's meaning. Unknown actions are ignored. `type` is the key's
+  event type, where the terminal gives one, so a held key never answers a
+  question.
+  */
+  act(action: Action, type?: KeyEventType): void {
+    if (this.state.saving) {
+      return
+    }
+
+    this.confirmTwice.key(QUESTIONS.has(action) ? action : undefined, type)
     if (this.state.message !== undefined) {
       this.set({ message: undefined })
     }
@@ -653,9 +760,16 @@ export class Sampler {
       this.evenStep = -1
     }
 
-    // The help covers the screen, so other keys wait until it closes.
-    if (this.state.showHelp && !WHILE_HELP.has(action)) {
+    // The help covers the screen, so other keys wait until it closes. Enter
+    // still stops a recording, and closes the help to show the take.
+    const stopsRecording =
+      action === 'record' && this.state.recording !== undefined
+    if (!stopsRecording && this.state.showHelp && !WHILE_HELP.has(action)) {
       return
+    }
+
+    if (stopsRecording && this.state.showHelp) {
+      this.set({ showHelp: false })
     }
 
     if (this.state.recording !== undefined && !WHILE_RECORDING.has(action)) {
@@ -663,16 +777,23 @@ export class Sampler {
       return
     }
 
+    // The Load list takes only its own keys, so none reaches the take
+    // behind it.
+    if (this.state.screen === 'open' && !WHILE_LOADING.has(action)) {
+      this.set({ message: '↑ ↓ choose, Enter loads, Esc goes back' })
+      return
+    }
+
     // The cut keys all go to chop(), in the default case.
     // eslint-disable-next-line @typescript-eslint/switch-exhaustiveness-check
     switch (action) {
       case 'record': {
-        void this.record(confirm === 'record')
+        void this.record(type)
         break
       }
 
       case 'quit': {
-        this.quit(confirm === 'quit')
+        this.quit(type)
         break
       }
 
@@ -682,10 +803,19 @@ export class Sampler {
       }
 
       case 'silence': {
+        // Esc puts a problem away first.
+        if (this.problems.dismiss()) {
+          break
+        }
+
         if (this.state.showHelp) {
           this.set({ showHelp: false })
         } else if (this.state.screen === 'open') {
-          this.set({ screen: this.state.take ? 'chop' : 'record' })
+          this.options.player.stop()
+          this.set({
+            screen: this.state.take ? 'chop' : 'record',
+            playing: undefined,
+          })
         } else {
           this.options.player.stop()
           this.set({ playing: undefined })
@@ -700,7 +830,7 @@ export class Sampler {
       }
 
       case 'open': {
-        this.showSets(confirm === 'open')
+        this.showSets(type)
         break
       }
 
@@ -710,14 +840,60 @@ export class Sampler {
         break
       }
 
+      case 'playStop':
+      case 'home':
+      case 'end': {
+        if (this.state.screen !== 'open') {
+          this.chop(action, type)
+        } else if (action === 'playStop') {
+          this.previewSet()
+        } else {
+          this.moveSelection(action === 'home' ? -Infinity : Infinity)
+        }
+
+        break
+      }
+
       case 'choose': {
         this.chooseSet()
         break
       }
 
       default: {
-        this.chop(action)
+        if (
+          action === 'wholeTake' &&
+          this.state.screen === 'record' &&
+          this.quietTake !== undefined
+        ) {
+          this.openQuietTake(this.quietTake)
+        } else {
+          this.chop(action, type)
+        }
       }
+    }
+  }
+
+  /**
+  Ask `question` with `message`, and run `action` when the same key comes
+  again within a few seconds.
+  */
+  private ask(
+    question: Confirm,
+    message: string,
+    action: () => void,
+    type: KeyEventType | undefined
+  ): void {
+    const result = this.confirmTwice.ask(
+      question,
+      message,
+      () => {
+        this.set({ confirm: undefined })
+        action()
+      },
+      type
+    )
+    if (result === 'asked') {
+      this.set({ confirm: question, message })
     }
   }
 
@@ -726,18 +902,30 @@ export class Sampler {
   */
   typeName(
     text: string,
-    key: 'return' | 'escape' | 'backspace' | 'word' | 'clear' | undefined
+    key:
+      'return' | 'escape' | 'backspace' | 'word' | 'clear' | 'keep' | undefined
   ) {
-    const current = this.state.saveName
+    // → or End keeps the suggested name to type on after it.
+    if (key === 'keep') {
+      this.set({ saveNameSuggested: false })
+      return
+    }
+
+    const typedOver = this.state.saveNameSuggested
+    const current = typedOver ? '' : this.state.saveName
     if (current === undefined) {
       return
+    }
+
+    if (typedOver) {
+      this.set({ saveNameSuggested: false })
     }
 
     // Any other key is text.
     // eslint-disable-next-line @typescript-eslint/switch-exhaustiveness-check
     switch (key) {
       case 'return': {
-        this.save(current)
+        this.startSave(this.state.saveName ?? '')
         break
       }
 
@@ -747,7 +935,7 @@ export class Sampler {
       }
 
       case 'backspace': {
-        this.set({ saveName: current.slice(0, -1) })
+        this.set({ saveName: [...current].slice(0, -1).join('') })
         break
       }
 
@@ -769,21 +957,33 @@ export class Sampler {
           /[^\p{Letter}\p{Mark}\p{Number} \-_]/gv,
           ''
         )
-        this.set({ saveName: (current + typed).slice(0, 40) })
+        this.set({
+          saveName: [...(current + typed)].slice(0, SAFE_NAME_LENGTH).join(''),
+        })
       }
     }
   }
 
   /**
-  Stop recording and sound.
+  Stop recording and sound. A recorder still starting is waited for and
+  stopped too, so none is left running however tSampler ends.
   */
   async close(): Promise<void> {
     this.closed = true
+    this.confirmTwice.dispose()
+    // A save that was about to start finishes before tSampler goes.
+    this.pendingSave?.()
     this.options.player.stop()
-    await this.recording?.stop()
+    const started = await this.starting?.catch(() => undefined)
+    // Each is safe to stop again: it gives back the same stop.
+    await Promise.all(
+      [this.recording, started?.recording].map(async (recording) =>
+        recording?.stop()
+      )
+    )
   }
 
-  private chop(action: Action): void {
+  private chop(action: Action, type?: KeyEventType): void {
     const { take } = this.state
     if (!take) {
       if (this.state.screen === 'chop' || isChopAction(action)) {
@@ -893,7 +1093,7 @@ export class Sampler {
       }
 
       case 'clear': {
-        this.clearMarkers()
+        this.clearMarkers(type)
         break
       }
 
@@ -958,13 +1158,24 @@ export class Sampler {
     }
   }
 
-  private clearMarkers(): void {
-    if (this.state.markers.length === 0) {
+  private clearMarkers(type?: KeyEventType): void {
+    const count = this.state.markers.length
+    if (count === 0) {
       this.set({ message: 'No markers to clear' })
       return
     }
 
-    this.change({ markers: [] }, 'Cleared every marker: one slice')
+    this.ask(
+      'clear',
+      String.raw`Press \ again to clear ${count === 1 ? 'the marker' : `all ${count} markers`}`,
+      () => {
+        this.change(
+          { markers: [] },
+          'Cleared every marker: one slice. Backspace takes it back'
+        )
+      },
+      type
+    )
   }
 
   private stepSensitivity(direction: 1 | -1): void {
@@ -993,7 +1204,10 @@ export class Sampler {
     }
 
     const now = this.options.now ?? (() => new Date())
-    this.set({ saveName: this.state.name ?? takeName(now()) })
+    this.set({
+      saveName: this.state.name ?? takeName(now()),
+      saveNameSuggested: true,
+    })
   }
 
   private switchKind(): void {
@@ -1018,9 +1232,24 @@ export class Sampler {
   brought back after it.
   */
   private change(changes: Partial<Snapshot>, message: string): void {
-    remember(this.history, this.snapshot())
+    const before = this.snapshot()
+    remember(this.history, before)
     this.future = []
-    this.set({ ...changes, dirty: true, message })
+    const after = { ...before, ...changes }
+    // A loop shows, and is saved, only whole inside one slice: say so when
+    // a cut through it, or two slices joined, hides one.
+    const hidden =
+      after.kind === 'instrument' && changes.loops === undefined
+        ? shownLoops(before) - shownLoops(after)
+        : 0
+    this.set({
+      ...changes,
+      dirty: true,
+      message:
+        hidden > 0
+          ? `${message}; ${hidden === 1 ? 'a loop is' : `${hidden} loops are`} hidden, as a slice keeps one whole loop (Backspace takes it back)`
+          : message,
+    })
   }
 
   private snapshot(): Snapshot {
@@ -1053,9 +1282,13 @@ export class Sampler {
 
   private restore(snapshot: Snapshot, message: string): void {
     const lastFrame = Math.max(0, this.takeLength() - 1)
+    const { saved } = this
     this.set({
       ...snapshot,
-      dirty: true,
+      // Back to just what was saved is saved again.
+      dirty:
+        saved === undefined ||
+        SNAPSHOT_KEYS.some((key) => snapshot[key] !== saved[key]),
       cursor: clamp(this.state.cursor, 0, lastFrame),
       message,
     })
@@ -1104,6 +1337,29 @@ export class Sampler {
       loops,
       playing: undefined,
       saveName: undefined,
+      cutAtHits: false,
+    })
+    this.saved = dirty ? undefined : this.snapshot()
+  }
+
+  /**
+  Shift+Z after a silent take: open it whole, quiet as it is.
+  */
+  private openQuietTake(take: Take): void {
+    this.quietTake = undefined
+    this.loadTake(take, {
+      trim: { start: 0, end: take.data.length },
+      markers: [],
+      name: undefined,
+      folder: undefined,
+      dirty: true,
+      kind: 'hits',
+      noteOverrides: NO_NOTES,
+      loops: [],
+    })
+    this.set({
+      silentTake: undefined,
+      message: 'Opened the quiet take whole: N makes it louder',
     })
   }
 
@@ -1117,7 +1373,7 @@ export class Sampler {
     this.sliceLevels = new Map()
   }
 
-  private async record(confirmed: boolean): Promise<void> {
+  private async record(type?: KeyEventType, confirmed = false): Promise<void> {
     const { recording } = this.state
     if (recording?.status === 'recording') {
       await this.stopRecording()
@@ -1137,10 +1393,14 @@ export class Sampler {
     }
 
     if (!confirmed && this.state.dirty) {
-      this.set({
-        confirm: 'record',
-        message: 'Not saved. Enter again records over it, S saves',
-      })
+      this.ask(
+        'record',
+        'Not saved. Enter again records over it, S saves',
+        () => {
+          void this.record(undefined, true)
+        },
+        type
+      )
       return
     }
 
@@ -1149,9 +1409,11 @@ export class Sampler {
     this.levels = { values: [], seconds: 0, dropped: 0 }
     this.stopWhenStarted = false
     this.heard = false
+    this.quietTake = undefined
     this.set({
       screen: 'record',
       playing: undefined,
+      silentTake: undefined,
       recording: {
         status: 'starting',
         seconds: 0,
@@ -1162,7 +1424,7 @@ export class Sampler {
     })
     let started: StartedRecording
     try {
-      started = await this.options.startRecording({
+      this.starting = this.options.startRecording({
         onLevel: (peak, seconds) => {
           if (peak > 0) {
             this.heard = true
@@ -1190,7 +1452,9 @@ export class Sampler {
           }
         },
       })
+      started = await this.starting
     } catch (error) {
+      this.starting = undefined
       this.set({
         recording: undefined,
         message: `Couldn't record: ${(error as Error).message}`,
@@ -1245,6 +1509,7 @@ export class Sampler {
     })
     const data = await recording.stop()
     this.recording = undefined
+    this.starting = undefined
     const take = { data, sampleRate: recording.sampleRate }
     const trim = trimRange(data, { sampleRate: take.sampleRate })
     const notes: string[] = []
@@ -1266,42 +1531,57 @@ export class Sampler {
       return
     }
 
+    const seconds = formatSeconds(data.length / take.sampleRate)
+    if (trim.end <= trim.start) {
+      // Nothing to cut: stay on Record, with what to do, until the next take.
+      // The take open before, if any, stays open.
+      this.quietTake = take
+      this.set({
+        recording: undefined,
+        message: undefined,
+        silentTake: [
+          `The take is silent: ${seconds} from ${recording.recorder}, and nothing to cut.`,
+          silentTakeAdvice(data, this.options.platform),
+          ...notes.map((note) => `${note[0]!.toUpperCase()}${note.slice(1)}.`),
+          'Enter records again. Shift+Z opens this take anyway.',
+        ],
+      })
+      return
+    }
+
     this.loadTake(take, {
       trim,
       markers: [],
       name: undefined,
       folder: undefined,
-      // A silent take has nothing to save, so leaving it loses nothing.
-      dirty: trim.end > trim.start,
+      dirty: true,
       kind: 'hits',
       noteOverrides: NO_NOTES,
       loops: [],
     })
-    const seconds = formatSeconds(data.length / take.sampleRate)
     notes.unshift(`Recorded ${seconds} with ${recording.recorder}`)
-    if (trim.end <= trim.start) {
-      notes.push(silentTakeAdvice(data, this.options.platform))
-    } else if (recording.maxPeak >= CLIP_LEVEL) {
+    if (recording.maxPeak >= CLIP_LEVEL) {
       notes.push('it clipped, so record a little quieter')
     }
 
     this.set({ recording: undefined, message: notes.join('; ') })
   }
 
-  private quit(confirmed: boolean): void {
-    if (!confirmed && this.state.recording !== undefined) {
-      this.set({
-        confirm: 'quit',
-        message: 'Still recording. Ctrl+C again quits without the take',
-      })
-      return
-    }
-
-    if (!confirmed && this.state.dirty) {
-      this.set({
-        confirm: 'quit',
-        message: 'Not saved. Ctrl+C again quits, S saves',
-      })
+  private quit(type?: KeyEventType, confirmed = false): void {
+    if (
+      !confirmed &&
+      (this.state.recording !== undefined || this.state.dirty)
+    ) {
+      this.ask(
+        'quit',
+        this.state.recording === undefined
+          ? 'Not saved. Ctrl+C again quits, S saves'
+          : 'Still recording. Ctrl+C again quits without the take',
+        () => {
+          this.quit(undefined, true)
+        },
+        type
+      )
       return
     }
 
@@ -1320,21 +1600,25 @@ export class Sampler {
     return listSliceSets(this.options.directory)
   }
 
-  private showSets(confirmed: boolean): void {
+  private showSets(type?: KeyEventType, confirmed = false): void {
     const sets = this.readSets()
     if (sets.length === 0) {
       this.set({
         sets,
-        message: `No saved slices yet in ${this.options.directory}`,
+        message: `No saved slices yet in ${homeShort(this.options.directory)}`,
       })
       return
     }
 
     if (!confirmed && this.state.dirty) {
-      this.set({
-        confirm: 'open',
-        message: 'Not saved. L again loads another set, S saves',
-      })
+      this.ask(
+        'open',
+        'Not saved. L again loads another set, S saves',
+        () => {
+          this.showSets(undefined, true)
+        },
+        type
+      )
       return
     }
 
@@ -1346,13 +1630,46 @@ export class Sampler {
       return
     }
 
-    this.set({
-      selected: clamp(
-        this.state.selected + step,
-        0,
-        this.state.sets.length - 1
-      ),
-    })
+    const selected = clamp(
+      this.state.selected + step,
+      0,
+      this.state.sets.length - 1
+    )
+    if (selected === this.state.selected) {
+      return
+    }
+
+    this.set({ selected })
+    this.previewSet()
+  }
+
+  /**
+  Play the chosen set's first slice, so the list can be heard as it is
+  browsed. A set that can't be read just stays quiet.
+  */
+  private previewSet(): void {
+    const set = this.state.sets[this.state.selected]
+    if (!set || this.options.soundOn === false) {
+      return
+    }
+
+    const { player } = this.options
+    try {
+      const manifest = readSliceManifest(set.folder)
+      const [first] = manifest.slices
+      if (!first) {
+        return
+      }
+
+      const sound = loadTake(path.join(set.folder, first.file))
+      player.play(resample(sound.data, sound.sampleRate, player.sampleRate), {
+        label: 'preview',
+      })
+    } catch {
+      player.stop()
+    }
+
+    this.set({ playing: undefined })
   }
 
   private chooseSet(): void {
@@ -1496,6 +1813,7 @@ export class Sampler {
       this.onsets.set(key, markers)
     }
 
+    this.set({ cutAtHits: true })
     const percent = Math.round(sensitivity * 100)
     if (markers.length === 0) {
       this.change(
@@ -1975,22 +2293,76 @@ export class Sampler {
     })
   }
 
+  /**
+  The folder a save under `typed` would make or replace, as the prompt
+  shows it: the name made safe, with -2, -3 and so on past sets already
+  there, and whether it replaces the set that is open.
+  */
+  saveTarget(typed: string): { name: string; replaces: boolean } {
+    const wanted = this.wantedName(typed)
+    const replace = this.replacesOpenSet(wanted)
+    return {
+      name: sliceSetName(wanted, {
+        directory: this.options.directory,
+        replace,
+      }),
+      replaces: replace,
+    }
+  }
+
+  private wantedName(typed: string): string {
+    return typed.trim() === '' ? (this.state.name ?? 'sample') : typed.trim()
+  }
+
+  /**
+  Saving under the name of the set's own folder writes over it; any other
+  name, even one another set has, makes a new set.
+  */
+  private replacesOpenSet(wanted: string): boolean {
+    const { folder } = this.state
+    return (
+      folder !== undefined &&
+      path.dirname(folder) === this.options.directory &&
+      safeName(wanted) === path.basename(folder)
+    )
+  }
+
+  /**
+  Say "Saving…" first, then save once it is drawn.
+  */
+  private startSave(typed: string): void {
+    this.set({
+      saveName: undefined,
+      saveNameSuggested: false,
+      saving: true,
+      message: 'Saving…',
+    })
+    const run = () => {
+      if (this.pendingSave !== run) {
+        return
+      }
+
+      this.pendingSave = undefined
+      this.save(typed)
+    }
+
+    this.pendingSave = run
+    const defer =
+      this.options.defer ??
+      ((later: () => void) => {
+        setTimeout(later, SAVE_PAINT_MS)
+      })
+    defer(run)
+  }
+
   private save(typed: string): void {
-    const {
-      take,
-      trim,
-      markers,
-      gain,
-      levelSlices,
-      name = 'sample',
-      folder,
-      kind,
-    } = this.state
+    const { take, trim, markers, gain, levelSlices, kind } = this.state
     if (!take) {
+      this.set({ saving: false, message: undefined })
       return
     }
 
-    const wanted = typed.trim() === '' ? name : typed.trim()
+    const wanted = this.wantedName(typed)
     const notes =
       kind === 'instrument'
         ? this.slices().map((_, index) => this.noteOf(index)?.note)
@@ -2028,12 +2400,7 @@ export class Sampler {
         { data, sampleRate: take.sampleRate, trim, markers },
         {
           directory: this.options.directory,
-          // Saving under the name of the set's own folder writes over it;
-          // any other name, even one another set has, makes a new set.
-          replace:
-            folder !== undefined &&
-            path.dirname(folder) === this.options.directory &&
-            safeName(wanted) === path.basename(folder),
+          replace: this.replacesOpenSet(wanted),
           kind,
           notes,
           loops,
@@ -2054,17 +2421,11 @@ export class Sampler {
         }
       }
 
-      if (gain !== 1) {
-        // The saved take is the louder one from now on.
-        this.state = { ...this.state, take: { ...take, data } }
-        this.forgetTakeWork()
-        this.history = []
-        this.future = []
-      }
-
+      // The take stays as recorded, at its gain, so Backspace and N go on
+      // working; saving again writes the same louder take.
       this.set({
         saveName: undefined,
-        gain: 1,
+        saving: false,
         name: saved.name,
         folder: saved.folder,
         dirty: false,
@@ -2074,9 +2435,11 @@ export class Sampler {
             ? this.savedMessage(saved.manifest.slices, saved.folder)
             : `${this.savedMessage(saved.manifest.slices, saved.folder)}; ${clipped} ${clipped === 1 ? 'sample' : 'samples'} clipped`,
       })
+      this.saved = this.snapshot()
     } catch (error) {
       this.set({
         saveName: undefined,
+        saving: false,
         message: `Couldn't save: ${(error as Error).message}`,
       })
     }
@@ -2140,6 +2503,29 @@ const remember = (stack: Snapshot[], snapshot: Snapshot): void => {
   }
 }
 
+/**
+The keys that ask before they act, each its own question.
+*/
+const QUESTIONS = new Set<Action>(['record', 'open', 'quit', 'clear'])
+
+/**
+How many slices show a loop: each shows the first loop wholly inside it.
+*/
+const shownLoops = ({ trim, markers, loops }: Snapshot): number =>
+  loops.length === 0
+    ? 0
+    : slicesOf(trim, markers).filter((slice) => loopIn(loops, slice)).length
+
+const SNAPSHOT_KEYS = [
+  'trim',
+  'markers',
+  'gain',
+  'levelSlices',
+  'kind',
+  'noteOverrides',
+  'loops',
+] as const satisfies ReadonlyArray<keyof Snapshot>
+
 const NOT_CHOP = new Set<Action>([
   'record',
   'open',
@@ -2170,6 +2556,22 @@ const isLoopAction = (action: Action): action is LoopAction =>
 The keys that still work while the help is showing.
 */
 const WHILE_HELP = new Set<Action>(['help', 'silence', 'quit'])
+
+/**
+The keys the Load list takes.
+*/
+const WHILE_LOADING = new Set<Action>([
+  'up',
+  'down',
+  'home',
+  'end',
+  'choose',
+  'playStop',
+  'open',
+  'help',
+  'silence',
+  'quit',
+])
 
 /**
 The keys that still work while recording: Enter stops it.

@@ -12,6 +12,7 @@ export const FLAGS = {
   max: { type: 'number' },
   folder: { type: 'string' },
   fx: { type: 'boolean', default: true },
+  theme: { type: 'string', default: 'auto' },
 } as const
 
 /**

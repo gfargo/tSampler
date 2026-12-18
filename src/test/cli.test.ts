@@ -39,6 +39,13 @@ test('--help lists the keys without a terminal', (t) => {
   t.regex(result.stdout, /Keys: app\n {4}\?, \/ +Show or hide the help/v)
 })
 
+test('--theme takes auto, dark or light', (t) => {
+  const result = run(bin, ['list', '--theme', 'purple'])
+  t.is(result.status, 1)
+  t.is(result.stderr.trim(), '--theme must be auto, dark or light')
+  t.regex(run(bin, ['--help']).stdout, /--theme +Colours for a dark or light/v)
+})
+
 test('list prints the saved sets, in a script too', (t) => {
   const directory = temporaryDirectory()
   t.regex(run(bin, ['list', '--folder', directory]).stdout, /No saved sets/v)
