@@ -182,6 +182,31 @@ test('a small window asks for more room', (t) => {
   unmount()
 })
 
+test('behind the too-small screen only Ctrl+C, Ctrl+Z and Esc act', async (t) => {
+  const { sampler, stdin, quits, unmount } = renderApp({
+    columns: MIN_COLUMNS - 1,
+    rows: MIN_ROWS,
+  })
+  sampler.setTake({ data: hits([0.5, 1, 1.5]), sampleRate: RATE })
+  await delay(20)
+  for (const key of ['t', 'm', '\r', '?', 's', '\u{1B}[C']) {
+    stdin.write(key)
+    // eslint-disable-next-line no-await-in-loop -- one key at a time
+    await delay(10)
+  }
+
+  const state = sampler.getState()
+  t.deepEqual(state.markers, [])
+  t.is(state.recording, undefined)
+  t.false(state.showHelp)
+  t.is(state.saveName, undefined)
+  t.is(state.cursor, state.trim.start)
+  stdin.write('\u{3}')
+  await delay(20)
+  t.is(quits(), 1)
+  unmount()
+})
+
 test('the wave is mirrored, dim outside the trim, the cursor reversed', (t) => {
   const data = new Float32Array(100).fill(0.5)
   const rows = waveformRows({

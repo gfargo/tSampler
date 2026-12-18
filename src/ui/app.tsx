@@ -16,6 +16,11 @@ import {
 } from '@gfargo/tsoundkit/slices'
 import { CannotSuspendError, suspendToShell } from '@gfargo/tsoundkit/terminal'
 import {
+  isTooSmall,
+  TooSmallScreen,
+  tooSmallAllows,
+} from '@gfargo/tsoundkit/too-small'
+import {
   Box,
   HelpScreen,
   helpFooterText,
@@ -45,6 +50,7 @@ import {
 
 export const MIN_COLUMNS = 50
 export const MIN_ROWS = 16
+const MINIMUM = { columns: MIN_COLUMNS, rows: MIN_ROWS }
 
 /**
 How often the meter and the playhead move, in ms.
@@ -814,11 +820,17 @@ export default function App({
     .pages.length
   const [helpPage, setHelpPage] = useState(0)
 
+  const tooSmall = isTooSmall({ columns, rows }, MINIMUM)
   useInput((input, key) => {
     setShowNotice(false)
     // Several keys can come at once (a paste, or fast typing), and S among
     // them starts the name: the keys after it are the name.
     for (const [character, characterKey] of splitKeys(input, key)) {
+      // Behind the too-small screen only Ctrl+C, Ctrl+Z and Esc act.
+      if (tooSmall && !tooSmallAllows(character, characterKey)) {
+        continue
+      }
+
       if (sampler.getState().saveName !== undefined) {
         if (characterKey.eventType === 'release') {
           continue
@@ -878,15 +890,21 @@ export default function App({
     }
   })
 
-  if (columns < MIN_COLUMNS || rows < MIN_ROWS) {
+  if (tooSmall) {
     return (
-      <Box flexDirection="column">
-        <Text bold>tSampler needs a bigger window</Text>
-        <Text>
-          It's {columns}×{rows}; make it at least {MIN_COLUMNS}×{MIN_ROWS}.
-        </Text>
-        <Text dimColor>Ctrl+C quits.</Text>
-      </Box>
+      <TooSmallScreen
+        app="tSampler"
+        columns={columns}
+        rows={rows}
+        minimum={MINIMUM}
+        keepsGoing={
+          state.recording === undefined
+            ? state.playing === undefined
+              ? undefined
+              : 'The sound keeps playing.'
+            : 'The recording keeps going.'
+        }
+      />
     )
   }
 
