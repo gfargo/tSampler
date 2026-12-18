@@ -178,6 +178,7 @@ function RecordScreen({
   if (recording) {
     const level = Math.round(decibels(recording.peak))
     const clipped = recording.maxPeak >= CLIP_LEVEL
+    const silent = fitting(recording.silentWarning, width)
     const meterWidth = Math.max(10, width - 8)
     // Title, meter, scale, loudest, the line under the wave and the gaps.
     const waveRows = Math.min(16, height - 9)
@@ -212,19 +213,25 @@ function RecordScreen({
         <Text dimColor wrap="truncate">
           {meterScale(meterWidth)}
         </Text>
-        <Text
-          dimColor={!clipped}
-          color={clipped ? 'red' : undefined}
-          bold={clipped}
-          wrap="truncate"
-        >
-          {clipped
-            ? '! It clipped: move back from the mic or turn the input down'
-            : 'Loudest so far: ' +
-              (recording.maxPeak > 0
-                ? `${Math.round(decibels(recording.maxPeak))} dB`
-                : 'nothing yet')}
-        </Text>
+        {silent === undefined ? (
+          <Text
+            dimColor={!clipped}
+            color={clipped ? 'red' : undefined}
+            bold={clipped}
+            wrap="truncate"
+          >
+            {clipped
+              ? '! It clipped: move back from the mic or turn the input down'
+              : 'Loudest so far: ' +
+                (recording.maxPeak > 0
+                  ? `${Math.round(decibels(recording.maxPeak))} dB`
+                  : 'nothing yet')}
+          </Text>
+        ) : (
+          <Text bold color="yellow" wrap="truncate">
+            {silent}
+          </Text>
+        )}
         {waveRows >= 2 ? (
           <Box flexDirection="column" marginTop={1}>
             {levelRows(recording.levels, width, waveRows, {
@@ -476,6 +483,16 @@ function ChopScreen({
     </Box>
   )
 }
+
+/**
+The longest of `choices` that fits `width`, else the shortest, or undefined
+when there are none.
+*/
+export const fitting = (
+  choices: readonly string[] | undefined,
+  width: number
+): string | undefined =>
+  choices?.find((choice) => [...choice].length <= width) ?? choices?.at(-1)
 
 /**
 What the Record screen says after "Press Enter".
