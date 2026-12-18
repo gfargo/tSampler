@@ -18,9 +18,10 @@ const chordSampler = () => {
   return made
 }
 
-const save = (sampler: ReturnType<typeof makeSampler>['sampler']) => {
+const save = async (sampler: ReturnType<typeof makeSampler>['sampler']) => {
   sampler.act('save')
   sampler.typeName('', 'return')
+  await sampler.whenSaved()
 }
 
 test('a take starts as hits, and K switches it to an instrument and back', (t) => {
@@ -57,10 +58,10 @@ test('each slice’s note is found in its sound', (t) => {
   t.is(sampler.noteOf(3), undefined)
 })
 
-test('an instrument set is saved with its kind and each slice’s note', (t) => {
+test('an instrument set is saved with its kind and each slice’s note', async (t) => {
   const { sampler, directory } = chordSampler()
   sampler.act('kind')
-  save(sampler)
+  await save(sampler)
   t.regex(
     sampler.getState().message!,
     /^Saved 3 slices as an instrument to chord, in /v
@@ -80,16 +81,16 @@ test('an instrument set is saved with its kind and each slice’s note', (t) => 
   t.is(listSliceSets(directory)[0]!.kind, 'instrument')
 })
 
-test('a hits set is saved as hits, with no notes', (t) => {
+test('a hits set is saved as hits, with no notes', async (t) => {
   const { sampler, directory } = chordSampler()
-  save(sampler)
+  await save(sampler)
   t.regex(sampler.getState().message!, /^Saved 3 slices to /v)
   const manifest = readSliceManifest(path.join(directory, 'chord'))
   t.is(manifest.kind, 'hits')
   t.true(manifest.slices.every((slice) => slice.note === undefined))
 })
 
-test('↑ ↓ move the note under the cursor a semitone', (t) => {
+test('↑ ↓ move the note under the cursor a semitone', async (t) => {
   const { sampler, directory } = chordSampler()
   sampler.act('kind')
   sampler.act('nextMarker')
@@ -106,7 +107,7 @@ test('↑ ↓ move the note under the cursor a semitone', (t) => {
   sampler.act('takeBack')
   t.is(sampler.noteOf(1)?.note, 61)
   sampler.act('noteUp')
-  save(sampler)
+  await save(sampler)
   t.deepEqual(
     readSliceManifest(path.join(directory, 'chord')).slices.map(
       (slice) => slice.note
@@ -158,7 +159,7 @@ test('outside the trim, ↑ ↓ ask for a slice', (t) => {
   t.is(sampler.getState().message, 'Move the cursor onto a slice first')
 })
 
-test('a slice with no clear note says so, and ↑ gives it middle C', (t) => {
+test('a slice with no clear note says so, and ↑ gives it middle C', async (t) => {
   const { sampler, directory } = makeSampler()
   sampler.setTake({ data: hits([0.5, 1]), sampleRate: RATE }, 'noise')
   sampler.act('detect')
@@ -168,7 +169,7 @@ test('a slice with no clear note says so, and ↑ gives it middle C', (t) => {
     detected: undefined,
     byHand: false,
   })
-  save(sampler)
+  await save(sampler)
   t.regex(
     sampler.getState().message!,
     /^Saved 2 slices as an instrument \(2 with no clear note: ↑ ↓ give them one\) to noise, in /v
@@ -179,7 +180,7 @@ test('a slice with no clear note says so, and ↑ gives it middle C', (t) => {
     detected: undefined,
     byHand: true,
   })
-  save(sampler)
+  await save(sampler)
   t.regex(
     sampler.getState().message!,
     /\(1 with no clear note: ↑ ↓ give it one\) to noise, in /v
@@ -192,12 +193,12 @@ test('a slice with no clear note says so, and ↑ gives it middle C', (t) => {
   )
 })
 
-test('opening an instrument set brings back its kind and notes', (t) => {
+test('opening an instrument set brings back its kind and notes', async (t) => {
   const { sampler, directory } = chordSampler()
   sampler.act('kind')
   sampler.act('end')
   sampler.act('noteUp')
-  save(sampler)
+  await save(sampler)
 
   const other = makeSampler({ directory }).sampler
   t.is(other.openSet(path.join(directory, 'chord')), undefined)
@@ -208,9 +209,9 @@ test('opening an instrument set brings back its kind and notes', (t) => {
   t.deepEqual(other.noteOf(2), { note: 65, detected: 64, byHand: true })
 })
 
-test('a set saved before kinds were kept opens as hits', (t) => {
+test('a set saved before kinds were kept opens as hits', async (t) => {
   const { sampler, directory } = chordSampler()
-  save(sampler)
+  await save(sampler)
   const other = makeSampler({ directory }).sampler
   other.openSet(path.join(directory, 'chord'))
   t.is(other.getState().kind, 'hits')
@@ -225,11 +226,11 @@ test('a new take starts as hits again', (t) => {
   t.deepEqual(sampler.getState().noteOverrides, {})
 })
 
-test('a louder instrument keeps its notes', (t) => {
+test('a louder instrument keeps its notes', async (t) => {
   const { sampler, directory } = chordSampler()
   sampler.act('kind')
   sampler.act('normalize')
-  save(sampler)
+  await save(sampler)
   t.deepEqual(
     readSliceManifest(path.join(directory, 'chord')).slices.map(
       (slice) => slice.note

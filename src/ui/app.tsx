@@ -20,6 +20,7 @@ import {
   fxPart,
   headerParts,
   soundPart,
+  type HubState,
   type HeaderPart,
 } from '@gfargo/tsoundkit/header'
 import {
@@ -69,12 +70,6 @@ import {
 export const MIN_COLUMNS = 50
 export const MIN_ROWS = 16
 const MINIMUM = { columns: MIN_COLUMNS, rows: MIN_ROWS }
-
-/**
-The state tFx gives for this app's strip. tSoundKit doesn't export its
-`HubState` type, so it is read off `fxPart`.
-*/
-type HubState = NonNullable<Parameters<typeof fxPart>[0]>
 
 /**
 What the header reads tFx's state from: tSoundKit's FxSend.
@@ -1128,7 +1123,7 @@ export default function App({
       {message}
       <Text dimColor wrap="truncate">
         {state.showHelp && state.saveName === undefined
-          ? helpFooterText(helpPages)
+          ? helpFooterText(helpPages, inner)
           : footerText(footerKind(state), inner, [
               ...(state.sets.length === 0 ? ['L or `'] : []),
               // The line above already names the cut keys.

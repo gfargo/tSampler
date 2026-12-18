@@ -242,11 +242,12 @@ test('Enter while the recorder starts starts no second one', async (t) => {
   t.is(recorder.stopped, 1)
 })
 
-test('L with unsaved slices opens the list on the second press', (t) => {
+test('L with unsaved slices opens the list on the second press', async (t) => {
   const { sampler, directory } = makeSampler()
   sampler.setTake(take())
   sampler.act('save')
   sampler.typeName('', 'return')
+  await sampler.whenSaved()
   sampler.act('detect')
   sampler.act('open')
   t.is(sampler.getState().confirm, 'open')
@@ -258,7 +259,7 @@ test('L with unsaved slices opens the list on the second press', (t) => {
   )
 })
 
-test('↑ ↓ stay inside the list of sets', (t) => {
+test('↑ ↓ stay inside the list of sets', async (t) => {
   const { sampler } = makeSampler()
   sampler.setTake(take())
   for (const name of ['a', 'b']) {
@@ -269,6 +270,8 @@ test('↑ ↓ stay inside the list of sets', (t) => {
 
     sampler.typeName(name, undefined)
     sampler.typeName('', 'return')
+    // eslint-disable-next-line no-await-in-loop -- one save at a time
+    await sampler.whenSaved()
   }
 
   sampler.act('open')
@@ -279,11 +282,12 @@ test('↑ ↓ stay inside the list of sets', (t) => {
   t.is(sampler.getState().selected, 1)
 })
 
-test('a set that can’t be read says why and stays in the list', (t) => {
+test('a set that can’t be read says why and stays in the list', async (t) => {
   const { sampler, directory } = makeSampler()
   sampler.setTake(take())
   sampler.act('save')
   sampler.typeName('', 'return')
+  await sampler.whenSaved()
   const folder = path.join(directory, 'take-20261214-2130')
   fs.rmSync(path.join(folder, 'take.wav'))
   const other = makeSampler({ directory }).sampler

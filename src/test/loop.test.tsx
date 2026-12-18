@@ -59,9 +59,10 @@ const moveTo = (
   }
 }
 
-const save = (sampler: ReturnType<typeof makeSampler>['sampler']) => {
+const save = async (sampler: ReturnType<typeof makeSampler>['sampler']) => {
   sampler.act('save')
   sampler.typeName('', 'return')
+  await sampler.whenSaved()
 }
 
 const text = (segments: readonly Segment[]) =>
@@ -269,7 +270,7 @@ test('the player goes round a loop until stopped', (t) => {
   t.is(player.playing, undefined)
 })
 
-test('a loop is saved from its slice’s own start, and opens where it was', (t) => {
+test('a loop is saved from its slice’s own start, and opens where it was', async (t) => {
   const data = new Float32Array([...sustained(), ...sustained()])
   const { sampler, directory } = instrument(data)
   // Two notes, cut between them.
@@ -281,7 +282,7 @@ test('a loop is saved from its slice’s own start, and opens where it was', (t)
   const slices = sampler.slices()
   const loop = sampler.loopOf(1)!
   t.is(sampler.loopOf(0), undefined)
-  save(sampler)
+  await save(sampler)
   t.regex(sampler.getState().message!, /as an instrument, 1 looped,/v)
   const folder = path.join(directory, 'pad')
   const manifest = readSliceManifest(folder)
@@ -301,12 +302,12 @@ test('a loop is saved from its slice’s own start, and opens where it was', (t)
   t.false(opened.getState().dirty)
 })
 
-test('a hits set saves no loops, and keeps them for when it is an instrument again', (t) => {
+test('a hits set saves no loops, and keeps them for when it is an instrument again', async (t) => {
   const { sampler, directory } = instrument()
   moveTo(sampler, 0.5)
   sampler.act('findLoop')
   sampler.act('kind')
-  save(sampler)
+  await save(sampler)
   const manifest = readSliceManifest(path.join(directory, 'pad'))
   t.is(manifest.slices[0]!.loopStart, undefined)
   sampler.act('kind')
