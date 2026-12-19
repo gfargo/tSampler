@@ -72,6 +72,7 @@ const cli = readFlags(
 ${settingsHelpText({
   file: defaultSettingsPath(),
   flags: ['output', 'stream', 'latency'],
+  keysExample: { action: 'record', key: 'r' },
 })}
 
   Recording

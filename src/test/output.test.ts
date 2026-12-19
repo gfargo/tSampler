@@ -1,4 +1,5 @@
 import test from 'ava'
+import { delay } from '@gfargo/tsoundkit/testing'
 import { FxSend } from '@gfargo/tsoundkit/fx-link'
 import type { LaunchPlayer, PlayerProcess } from '@gfargo/tsoundkit/stream'
 import { openOutput } from '../audio/output.js'
@@ -27,9 +28,7 @@ test('--output none still renders through the FxSend with --fx', async (t) => {
     return render(frames)
   }
 
-  await new Promise((resolve) => {
-    setTimeout(resolve, 150)
-  })
+  await delay(150)
   output.close()
   t.true(rendered > 0)
 })
@@ -154,9 +153,7 @@ test('a player that gives up later says so, and the sound reads failed', async (
   }
 
   stop?.()
-  await new Promise((resolve) => {
-    setTimeout(resolve, 50)
-  })
+  await delay(50)
   t.is(heard.length, 1)
   t.regex(heard[0]!, /no other player started|keep stopping/v)
   t.true(output.sound.failed)

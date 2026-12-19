@@ -1,42 +1,17 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import test from 'ava'
-import type { Key } from 'ink'
+import { inkKey, temporaryFolder } from '@gfargo/tsoundkit/testing'
 import { footerText } from '../ui/app.js'
 import { actionFor, applyKeys, helpSections, keyLabel } from '../ui/keys.js'
 import { readSettings, startOptions } from '../settings.js'
-import { temporaryDirectory } from './helpers.js'
 
 // The keys setting changes the shared map in place, so these tests run one
 // after another, each starting from the keys before the first change.
 const { serial } = test
 
-const key = (change: Partial<Key> = {}): Key => ({
-  upArrow: false,
-  downArrow: false,
-  leftArrow: false,
-  rightArrow: false,
-  pageDown: false,
-  pageUp: false,
-  home: false,
-  end: false,
-  return: false,
-  escape: false,
-  ctrl: false,
-  shift: false,
-  tab: false,
-  backspace: false,
-  delete: false,
-  meta: false,
-  super: false,
-  hyper: false,
-  capsLock: false,
-  numLock: false,
-  ...change,
-})
-
 const settingsFile = (contents: unknown): string => {
-  const file = path.join(temporaryDirectory(), 'settings.json')
+  const file = path.join(temporaryFolder('tsampler-'), 'settings.json')
   fs.writeFileSync(file, JSON.stringify(contents))
   return file
 }
@@ -60,14 +35,14 @@ serial('a bound key shows in the footer and the help, and acts', (t) => {
     'Record / stop recording',
   ])
   t.deepEqual(helpRow('Load a saved set'), ['L or G', 'Load a saved set'])
-  t.is(actionFor('r', key(), 'chop'), 'record')
-  t.is(actionFor('', key({ return: true }), 'chop'), undefined)
+  t.is(actionFor('r', inkKey(), 'chop'), 'record')
+  t.is(actionFor('', inkKey({ return: true }), 'chop'), undefined)
 })
 
 serial('without the setting, the keys are the shared ones', (t) => {
   t.deepEqual(applyKeys(undefined, 'settings.json'), [])
   t.regex(footerText('record', 80), /^Enter record {2}L or ` load/v)
-  t.is(actionFor('', key({ return: true }), 'chop'), 'record')
+  t.is(actionFor('', inkKey({ return: true }), 'chop'), 'record')
 })
 
 serial(
@@ -87,7 +62,7 @@ serial(
     // Both keep their own keys.
     t.is(keyLabel('playStop'), 'Space')
     t.is(keyLabel('record'), 'Enter')
-    t.is(actionFor('m', key(), 'chop'), 'addMarker')
+    t.is(actionFor('m', inkKey(), 'chop'), 'addMarker')
   }
 )
 
@@ -127,7 +102,7 @@ test('a playerBuffer out of range is skipped', (t) => {
 })
 
 test('a missing file gives no settings and no problems', (t) => {
-  const missing = path.join(temporaryDirectory(), 'settings.json')
+  const missing = path.join(temporaryFolder('tsampler-'), 'settings.json')
   t.deepEqual(readSettings(missing), { settings: {}, problems: [] })
 })
 

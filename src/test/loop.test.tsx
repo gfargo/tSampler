@@ -1,7 +1,6 @@
 import path from 'node:path'
-import { stripVTControlCharacters } from 'node:util'
 import test from 'ava'
-import type { Key } from 'ink'
+import { delay, inkKey, plain } from '@gfargo/tsoundkit/testing'
 import { render } from 'ink-testing-library'
 import React from 'react'
 import {
@@ -14,7 +13,7 @@ import { findLoop, loopIn, MIN_LOOP_SECONDS, withLoop } from '../loop.js'
 import App, { footerKind, footerText } from '../ui/app.js'
 import { actionFor, helpSections } from '../ui/keys.js'
 import { sliceNumberRow, waveformRows, type Segment } from '../ui/waveform.js'
-import { delay, hits, makeSampler, RATE } from './helpers.js'
+import { hits, makeSampler, RATE } from './helpers.js'
 
 /**
 A held note: silence, a loud attack that settles, a steady stretch from
@@ -367,35 +366,13 @@ test('a new take starts with no loops', (t) => {
 })
 
 test('{ and } are Shift+[ and Shift+], beside [ and ] for the markers', (t) => {
-  const key = (shift: boolean): Key => ({
-    upArrow: false,
-    downArrow: false,
-    leftArrow: false,
-    rightArrow: false,
-    pageDown: false,
-    pageUp: false,
-    home: false,
-    end: false,
-    return: false,
-    escape: false,
-    ctrl: false,
-    shift,
-    tab: false,
-    backspace: false,
-    delete: false,
-    meta: false,
-    super: false,
-    hyper: false,
-    capsLock: false,
-    numLock: false,
-  })
-  t.is(actionFor('{', key(false), 'chop'), 'loopStart')
-  t.is(actionFor('}', key(false), 'chop'), 'loopEnd')
-  t.is(actionFor('{', key(true), 'chop'), 'loopStart')
-  t.is(actionFor('[', key(false), 'chop'), 'previousMarker')
-  t.is(actionFor(']', key(false), 'chop'), 'nextMarker')
-  t.is(actionFor('f', key(false), 'chop'), 'findLoop')
-  t.is(actionFor('h', key(false), 'chop'), 'hold')
+  t.is(actionFor('{', inkKey(), 'chop'), 'loopStart')
+  t.is(actionFor('}', inkKey(), 'chop'), 'loopEnd')
+  t.is(actionFor('{', inkKey({ shift: true }), 'chop'), 'loopStart')
+  t.is(actionFor('[', inkKey(), 'chop'), 'previousMarker')
+  t.is(actionFor(']', inkKey(), 'chop'), 'nextMarker')
+  t.is(actionFor('f', inkKey(), 'chop'), 'findLoop')
+  t.is(actionFor('h', inkKey(), 'chop'), 'hold')
   const section = helpSections().find(([title]) => title.startsWith('Loops'))!
   t.deepEqual(
     section[1].map(([keys]) => keys),
@@ -487,7 +464,7 @@ for (const [columns, rows] of [
     sampler.act('findLoop')
     sampler.act('silence')
     await delay(20)
-    const frame = stripVTControlCharacters(lastFrame() ?? '')
+    const frame = plain(lastFrame())
     const lines = frame.split('\n')
     t.is(lines.length, rows)
     t.true(

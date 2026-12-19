@@ -1,5 +1,5 @@
 import test from 'ava'
-import type { Key } from 'ink'
+import { inkKey } from '@gfargo/tsoundkit/testing'
 import {
   describeKeyDifference,
   unexpectedKeyDifferences,
@@ -7,91 +7,67 @@ import {
 } from '@gfargo/tsoundkit/keymap'
 import { actionFor, helpSections, OWN, SHARED, SLICES } from '../ui/keys.js'
 
-const key = (change: Partial<Key> = {}): Key => ({
-  upArrow: false,
-  downArrow: false,
-  leftArrow: false,
-  rightArrow: false,
-  pageDown: false,
-  pageUp: false,
-  home: false,
-  end: false,
-  return: false,
-  escape: false,
-  ctrl: false,
-  shift: false,
-  tab: false,
-  backspace: false,
-  delete: false,
-  meta: false,
-  super: false,
-  hyper: false,
-  capsLock: false,
-  numLock: false,
-  ...change,
-})
-
 test('the shared keys do what they do in the other apps', (t) => {
-  t.is(actionFor('', key({ return: true }), 'chop'), 'record')
-  t.is(actionFor(' ', key(), 'chop'), 'playStop')
-  t.is(actionFor('', key({ backspace: true }), 'chop'), 'takeBack')
-  t.is(actionFor('y', key({ ctrl: true }), 'chop'), 'bringBack')
-  t.is(actionFor('\\', key(), 'chop'), 'clear')
-  t.is(actionFor('?', key({ shift: true }), 'chop'), 'help')
-  t.is(actionFor('', key({ escape: true }), 'chop'), 'silence')
-  t.is(actionFor('c', key({ ctrl: true }), 'chop'), 'quit')
+  t.is(actionFor('', inkKey({ return: true }), 'chop'), 'record')
+  t.is(actionFor(' ', inkKey(), 'chop'), 'playStop')
+  t.is(actionFor('', inkKey({ backspace: true }), 'chop'), 'takeBack')
+  t.is(actionFor('y', inkKey({ ctrl: true }), 'chop'), 'bringBack')
+  t.is(actionFor('\\', inkKey(), 'chop'), 'clear')
+  t.is(actionFor('?', inkKey({ shift: true }), 'chop'), 'help')
+  t.is(actionFor('', inkKey({ escape: true }), 'chop'), 'silence')
+  t.is(actionFor('c', inkKey({ ctrl: true }), 'chop'), 'quit')
 })
 
 test('tSampler’s own keys', (t) => {
-  t.is(actionFor('1', key(), 'chop'), 'slice1')
-  t.is(actionFor('0', key(), 'chop'), 'slice10')
-  t.is(actionFor('t', key(), 'chop'), 'detect')
-  t.is(actionFor('m', key(), 'chop'), 'addMarker')
-  t.is(actionFor('z', key(), 'chop'), 'autoTrim')
-  t.is(actionFor('Z', key({ shift: true }), 'chop'), 'wholeTake')
-  t.is(actionFor('', key({ leftArrow: true }), 'chop'), 'left')
+  t.is(actionFor('1', inkKey(), 'chop'), 'slice1')
+  t.is(actionFor('0', inkKey(), 'chop'), 'slice10')
+  t.is(actionFor('t', inkKey(), 'chop'), 'detect')
+  t.is(actionFor('m', inkKey(), 'chop'), 'addMarker')
+  t.is(actionFor('z', inkKey(), 'chop'), 'autoTrim')
+  t.is(actionFor('Z', inkKey({ shift: true }), 'chop'), 'wholeTake')
+  t.is(actionFor('', inkKey({ leftArrow: true }), 'chop'), 'left')
   t.is(
-    actionFor('', key({ rightArrow: true, shift: true }), 'chop'),
+    actionFor('', inkKey({ rightArrow: true, shift: true }), 'chop'),
     'rightFar'
   )
-  t.is(actionFor('', key({ home: true }), 'chop'), 'home')
-  t.is(actionFor('-', key(), 'chop'), 'zoomOut')
-  t.is(actionFor('=', key(), 'chop'), 'zoomIn')
-  t.is(actionFor('', key({ tab: true }), 'chop'), 'switchScreen')
-  t.is(actionFor('k', key(), 'chop'), 'kind')
-  t.is(actionFor('n', key(), 'chop'), 'normalize')
-  t.is(actionFor('N', key({ shift: true }), 'chop'), 'levelSlices')
-  t.is(actionFor('', key({ upArrow: true }), 'chop'), 'noteUp')
-  t.is(actionFor('', key({ downArrow: true }), 'chop'), 'noteDown')
-  t.is(actionFor('', key({ downArrow: true }), 'record'), 'noteDown')
-  t.is(actionFor('q', key(), 'chop'), undefined)
+  t.is(actionFor('', inkKey({ home: true }), 'chop'), 'home')
+  t.is(actionFor('-', inkKey(), 'chop'), 'zoomOut')
+  t.is(actionFor('=', inkKey(), 'chop'), 'zoomIn')
+  t.is(actionFor('', inkKey({ tab: true }), 'chop'), 'switchScreen')
+  t.is(actionFor('k', inkKey(), 'chop'), 'kind')
+  t.is(actionFor('n', inkKey(), 'chop'), 'normalize')
+  t.is(actionFor('N', inkKey({ shift: true }), 'chop'), 'levelSlices')
+  t.is(actionFor('', inkKey({ upArrow: true }), 'chop'), 'noteUp')
+  t.is(actionFor('', inkKey({ downArrow: true }), 'chop'), 'noteDown')
+  t.is(actionFor('', inkKey({ downArrow: true }), 'record'), 'noteDown')
+  t.is(actionFor('q', inkKey(), 'chop'), undefined)
 })
 
 test('in the list of sets, arrows and Enter choose', (t) => {
-  t.is(actionFor('', key({ upArrow: true }), 'open'), 'up')
-  t.is(actionFor('', key({ downArrow: true }), 'open'), 'down')
-  t.is(actionFor('', key({ return: true }), 'open'), 'choose')
-  t.is(actionFor('', key({ escape: true }), 'open'), 'silence')
+  t.is(actionFor('', inkKey({ upArrow: true }), 'open'), 'up')
+  t.is(actionFor('', inkKey({ downArrow: true }), 'open'), 'down')
+  t.is(actionFor('', inkKey({ return: true }), 'open'), 'choose')
+  t.is(actionFor('', inkKey({ escape: true }), 'open'), 'silence')
 })
 
 test('Ctrl+Y brings back, and Y alone does nothing', (t) => {
-  t.is(actionFor('y', key({ ctrl: true }), 'record'), 'bringBack')
-  t.is(actionFor('y', key(), 'chop'), undefined)
-  t.is(actionFor('Y', key({ shift: true }), 'chop'), undefined)
+  t.is(actionFor('y', inkKey({ ctrl: true }), 'record'), 'bringBack')
+  t.is(actionFor('y', inkKey(), 'chop'), undefined)
+  t.is(actionFor('Y', inkKey({ shift: true }), 'chop'), undefined)
   t.is(
-    actionFor('y', key({ ctrl: true, eventType: 'release' }), 'chop'),
+    actionFor('y', inkKey({ ctrl: true, eventType: 'release' }), 'chop'),
     undefined
   )
 })
 
 test('/ opens the help beside ?, as in tPiano, tDrums, tBass and tSynth', (t) => {
   for (const screen of ['record', 'chop', 'open'] as const) {
-    t.is(actionFor('/', key(), screen), 'help')
-    t.is(actionFor('?', key({ shift: true }), screen), 'help')
+    t.is(actionFor('/', inkKey(), screen), 'help')
+    t.is(actionFor('?', inkKey({ shift: true }), screen), 'help')
   }
 
-  t.is(actionFor('/', key({ ctrl: true }), 'chop'), undefined)
-  t.is(actionFor('/', key({ eventType: 'release' }), 'chop'), undefined)
+  t.is(actionFor('/', inkKey({ ctrl: true }), 'chop'), undefined)
+  t.is(actionFor('/', inkKey({ eventType: 'release' }), 'chop'), undefined)
 })
 
 test('the help names / beside ?', (t) => {
@@ -102,17 +78,17 @@ test('the help names / beside ?', (t) => {
 
 test('` loads a saved set beside L, on every screen', (t) => {
   for (const screen of ['record', 'chop'] as const) {
-    t.is(actionFor('`', key(), screen), 'open')
-    t.is(actionFor('l', key(), screen), 'open')
+    t.is(actionFor('`', inkKey(), screen), 'open')
+    t.is(actionFor('l', inkKey(), screen), 'open')
   }
 
-  t.is(actionFor('`', key({ eventType: 'release' }), 'chop'), undefined)
+  t.is(actionFor('`', inkKey({ eventType: 'release' }), 'chop'), undefined)
   const files = helpSections().find(([title]) => title === 'Files')!
   t.deepEqual(files[1][1], ['L or `', 'Load a saved set'])
 })
 
 test('key releases do nothing', (t) => {
-  t.is(actionFor('t', key({ eventType: 'release' }), 'chop'), undefined)
+  t.is(actionFor('t', inkKey({ eventType: 'release' }), 'chop'), undefined)
 })
 
 /**
@@ -151,12 +127,12 @@ test('the check finds a key that moves', (t) => {
 })
 
 test('the slice keys play slices 1 to 10, and not with Shift or Ctrl', (t) => {
-  t.is(actionFor('5', key(), 'chop'), 'slice5')
-  t.is(actionFor('9', key(), 'chop'), 'slice9')
-  t.is(actionFor('0', key(), 'record'), 'slice10')
-  t.is(actionFor('1', key({ shift: true }), 'chop'), undefined)
-  t.is(actionFor('1', key({ ctrl: true }), 'chop'), undefined)
-  t.is(actionFor('1', key({ meta: true }), 'chop'), undefined)
+  t.is(actionFor('5', inkKey(), 'chop'), 'slice5')
+  t.is(actionFor('9', inkKey(), 'chop'), 'slice9')
+  t.is(actionFor('0', inkKey(), 'record'), 'slice10')
+  t.is(actionFor('1', inkKey({ shift: true }), 'chop'), undefined)
+  t.is(actionFor('1', inkKey({ ctrl: true }), 'chop'), undefined)
+  t.is(actionFor('1', inkKey({ meta: true }), 'chop'), undefined)
 })
 
 test('the help names every key with a label', (t) => {

@@ -1,8 +1,9 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import test from 'ava'
+import { delay } from '@gfargo/tsoundkit/testing'
 import { MAX_HISTORY, NORMALIZE_PEAK } from '../sampler.js'
-import { delay, FakeRecorder, hits, makeSampler, RATE } from './helpers.js'
+import { FakeRecorder, hits, makeSampler, RATE } from './helpers.js'
 
 const take = () => ({ data: hits([0.5, 1, 1.5]), sampleRate: RATE })
 
