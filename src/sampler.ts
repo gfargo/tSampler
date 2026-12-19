@@ -1,11 +1,5 @@
 import path from 'node:path'
-import process from 'node:process'
-import type {
-  RecordingEnd,
-  Recording,
-  StartedRecording,
-} from '@gfargo/tsoundkit/record'
-import { detectPitch, loopSound, noteName } from '@gfargo/tsoundkit/instrument'
+import { detectPitch } from '@gfargo/tsoundkit/instrument'
 import {
   addMarker,
   cutSlice,
@@ -18,506 +12,95 @@ import {
   normalizeMarkers,
   readSliceManifest,
   removeNearestMarker,
-  SAFE_NAME_LENGTH,
-  safeName,
-  saveSliceSetAsync,
-  sliceSetName,
   sliceIndexAt,
   slicesOf,
   trimRange,
   type Range,
-  type SliceKind,
   type SliceSetEntry,
 } from '@gfargo/tsoundkit/slices'
-import { writeFileAtomic } from '@gfargo/tsoundkit/autosave'
-import {
-  ConfirmTwice,
-  type ConfirmTwiceOptions,
-} from '@gfargo/tsoundkit/confirm'
+import { ConfirmTwice } from '@gfargo/tsoundkit/confirm'
 import type { KeyEventType } from '@gfargo/tsoundkit/key-tracker'
 import { MessageBoard } from '@gfargo/tsoundkit/messages'
 import { homeShort } from '@gfargo/tsoundkit/text'
 import { CannotSuspendError } from '@gfargo/tsoundkit/terminal'
-import { encodeWav, resample } from '@gfargo/tsoundkit/wav'
-import type { AudioWorker } from '@gfargo/tsoundkit/worker'
-import type { Playing, PlayOptions } from './audio/player.js'
-import { findLoop, loopIn, minLoopFrames, withLoop } from './loop.js'
+import { resample } from '@gfargo/tsoundkit/wav'
+import { InstrumentKeys } from './instrument-keys.js'
+import { loopIn } from './loop.js'
+import { TakeRecorder } from './recording.js'
+import { SetSaver } from './save.js'
+import { readSet, type ReadSet } from './sets.js'
+import {
+  EMPTY,
+  isChopAction,
+  isLoopAction,
+  NO_NOTES,
+  QUESTIONS,
+  remember,
+  shownLoops,
+  SNAPSHOT_KEYS,
+  WHILE_HELP,
+  WHILE_LOADING,
+  WHILE_RECORDING,
+  type Action,
+  type Confirm,
+  type SamplerContext,
+  type SamplerOptions,
+  type SamplerState,
+  type SliceNote,
+  type Snapshot,
+  type Take,
+  type TakeSetup,
+} from './state.js'
+import {
+  clamp,
+  EVEN_COUNTS,
+  fitMarkers,
+  formatSeconds,
+  levelGain,
+  NORMALIZE_PEAK,
+  peakIn,
+  slicesText,
+} from './take.js'
 import { keyLabel } from './ui/keys.js'
 
-export type Screen = 'record' | 'chop' | 'open'
-
-export type Take = {
-  readonly data: Float32Array
-  readonly sampleRate: number
-}
-
-export type RecordingState = {
-  readonly status: 'starting' | 'recording' | 'stopping'
-  readonly recorder?: string
-  readonly seconds: number
-  readonly peak: number
-  readonly maxPeak: number
-  /**
-  The loudest level in each `LEVEL_STEP` seconds so far, oldest first, for
-  drawing what has come in.
-  */
-  readonly levels: readonly number[]
-  /**
-  What to say, longest first, once nothing but exact silence has come in
-  for `SILENT_WARNING_SECONDS`, as when a Mac hasn't let the terminal use
-  the mic. Undefined until then, and from the first sound on.
-  */
-  readonly silentWarning?: readonly string[]
-}
-
-/**
-A question waiting for the same key again: going on would lose slices that
-haven't been saved, or clear every marker. It lapses after a few seconds or
-on any other key (tSoundKit's ConfirmTwice).
-*/
-export type Confirm = 'record' | 'open' | 'quit' | 'clear'
-
-export type SamplerState = {
-  readonly screen: Screen
-  readonly take: Take | undefined
-  /**
-  The part of the take that is kept, in the take's frames.
-  */
-  readonly trim: Range
-  /**
-  Where slices start, after the first one at the trim's start.
-  */
-  readonly markers: readonly number[]
-  /**
-  How much louder the take plays and saves (1 as recorded).
-  */
-  readonly gain: number
-  /**
-  Whether each slice plays and saves at its own level, so they all peak
-  as loud as Normalize makes a take, instead of at the take's one level.
-  */
-  readonly levelSlices: boolean
-  readonly cursor: number
-  /**
-  The part of the take the waveform shows.
-  */
-  readonly view: Range
-  /**
-  For finding hits, from 0 to 1.
-  */
-  readonly sensitivity: number
-  /**
-  Whether T (or , and .) has cut this take at its hits, so the status line
-  says how sensitive that was.
-  */
-  readonly cutAtHits: boolean
-  /**
-  The set this take was opened from or saved as.
-  */
-  readonly name: string | undefined
-  readonly folder: string | undefined
-  /**
-  Changes not saved yet.
-  */
-  readonly dirty: boolean
-  readonly recording: RecordingState | undefined
-  readonly playing: Playing | undefined
-  readonly message: string | undefined
-  /**
-  The name being typed for a save.
-  */
-  readonly saveName: string | undefined
-  /**
-  Whether `saveName` is still the name S suggested: the first key typed
-  replaces it rather than adding to it.
-  */
-  readonly saveNameSuggested: boolean
-  /**
-  A save is under way: keys wait until it is done.
-  */
-  readonly saving: boolean
-  readonly sets: readonly SliceSetEntry[]
-  readonly selected: number
-  readonly confirm: Confirm | undefined
-  readonly showHelp: boolean
-  /**
-  How the set is meant to be played: `hits` for drums and one-shots,
-  `instrument` for notes to play from a keyboard in tPiano or tBass.
-  */
-  readonly kind: SliceKind
-  /**
-  Notes moved by hand, by the frame the slice starts at. The rest are
-  found from the sound when an instrument set is saved.
-  */
-  readonly noteOverrides: Readonly<Record<number, number>>
-  /**
-  The part of a slice that repeats while a key is held in tPiano, tBass or
-  tBand, in take frames: at most one in each slice. Saved with instrument
-  sets.
-  */
-  readonly loops: readonly Range[]
-  /**
-  What the Record screen says after a take that came in silent, line by
-  line, until the next take: what happened, what to do, and that Shift+Z
-  opens it anyway.
-  */
-  readonly silentTake: readonly string[] | undefined
-}
-
-/**
-A slice's note in an instrument set.
-*/
-export type SliceNote = {
-  /**
-  The MIDI note it is saved with, or undefined when it has no clear one.
-  */
-  readonly note: number | undefined
-  /**
-  The note found in the sound, if any.
-  */
-  readonly detected: number | undefined
-  /**
-  Whether the note was moved by hand from the one found.
-  */
-  readonly byHand: boolean
-  /**
-  Still being found on the worker: `note` is then only one set by hand.
-  */
-  readonly finding?: boolean
-}
-
-/**
-What plays the sounds: tSampler's `SlicePlayer`, or a stand-in in tests.
-*/
-export type SoundPlayer = {
-  readonly sampleRate: number
-  readonly playing: Playing | undefined
-  play(sound: Float32Array, options?: PlayOptions): void
-  stop(): void
-}
-
-export type StartRecording = (callbacks: {
-  onLevel: (peak: number, seconds: number) => void
-  onEnd: (end: RecordingEnd) => void
-}) => Promise<StartedRecording>
-
-export type SamplerOptions = {
-  player: SoundPlayer
-  /**
-  Whether sound comes out at all; without it, play keys say so.
-  */
-  soundOn?: boolean
-  startRecording: StartRecording
-  /**
-  Where slice sets are saved and listed.
-  */
-  directory: string
-  now?: () => Date
-  onQuit?: () => void
-  /**
-  The system it runs on, for advice about a silent mic (default
-  `process.platform`).
-  */
-  platform?: NodeJS.Platform
-  /**
-  For tests: the clock and timers of the press-again questions.
-  */
-  confirm?: ConfirmTwiceOptions
-  /**
-  Run a save a moment later, once "Saving…" is on the screen: a long take
-  takes a while to write. For tests, run it at once.
-  */
-  defer?: (run: () => void) => void
-  /**
-  Finds slices' notes off the main thread, so drawing a slice never waits
-  on it: tSoundKit's audio worker. Without it a note is found the first time
-  its slice is drawn.
-  */
-  worker?: PitchWorker
-}
-
-/**
-What finds notes off the main thread.
-*/
-export type PitchWorker = Pick<AudioWorker, 'run'>
-
-/**
-How long a save waits for "Saving…" to be drawn, in ms: a little over one
-of Ink's frames.
-*/
-export const SAVE_PAINT_MS = 50
-
-type Snapshot = Pick<
-  SamplerState,
-  | 'trim'
-  | 'markers'
-  | 'gain'
-  | 'levelSlices'
-  | 'kind'
-  | 'noteOverrides'
-  | 'loops'
->
-
-/**
-Changes Backspace can take back, and Ctrl+Y can bring back.
-*/
-export const MAX_HISTORY = 100
-
-/**
-The order E steps through.
-*/
-export const EVEN_COUNTS = [4, 8, 16, 2] as const
-
-/**
-How loud Normalize makes the take's peak: -1 dB.
-*/
-export const NORMALIZE_PEAK = 0.891
-
-/**
-The most Shift+N makes a quiet slice louder when it evens the levels: +24
-dB, so a slice of near silence between hits isn't raised to a roar.
-*/
-export const MAX_LEVEL_GAIN = 10 ** (24 / 20)
-
-/**
-A peak this high counts as clipped.
-*/
-export const CLIP_LEVEL = 0.99
-
-const isWordCharacter = (character: string) =>
-  /^[\p{Letter}\p{Number}_]$/v.test(character)
-
-/**
-`name` without its last word and anything after it, as Ctrl+W does in a
-shell.
-*/
-export const withoutLastWord = (name: string): string => {
-  const characters = [...name]
-  let end = characters.length
-  while (end > 0 && !isWordCharacter(characters[end - 1]!)) {
-    end--
-  }
-
-  while (end > 0 && isWordCharacter(characters[end - 1]!)) {
-    end--
-  }
-
-  return characters.slice(0, end).join('')
-}
-
-/**
-What to do about a take with no sound in it, the remedy first. A take that
-is exactly zero all through on a Mac is what macOS records when the
-terminal hasn't been allowed to use the microphone, so that gets the
-setting to change.
-*/
-export const silentTakeAdvice = (
-  data: Float32Array,
-  platform: NodeJS.Platform = process.platform
-): string =>
-  platform === 'darwin' && data.every((sample) => sample === 0)
-    ? 'Allow your terminal in System Settings > Privacy & Security > Microphone, then quit and reopen the terminal: macOS sends silence until it is allowed.'
-    : 'Check that the mic is on and not muted, or try another recorder with --input.'
-
-/**
-How long a recording reads exactly zero from the start before tSampler says
-nothing is coming in.
-*/
-export const SILENT_WARNING_SECONDS = 2
-
-/**
-What to say while a recording has read exactly zero from the start, longest
-first. A real mic always picks up a little noise, so exact zero means
-nothing is coming in at all; on a Mac that is the Microphone setting.
-*/
-export const silentRecordingWarnings = (
-  platform: NodeJS.Platform = process.platform
-): readonly string[] =>
-  platform === 'darwin'
-    ? [
-        '! Nothing is coming in: allow your terminal in System Settings > Privacy & Security > Microphone, then restart it',
-        '! Nothing is coming in: allow your terminal in Privacy & Security > Microphone',
-        '! Nothing is coming in: allow your terminal to use the mic',
-        '! Nothing is coming in',
-      ]
-    : [
-        '! Nothing is coming in: check the mic or try --input',
-        '! Nothing is coming in',
-      ]
-
-/**
-How many seconds each of a recording's `levels` covers.
-*/
-export const LEVEL_STEP = 0.05
-
-/**
-The most levels a recording keeps: far more than any screen is wide.
-*/
-const MAX_LEVELS = 1000
-
-/**
-`levels` with `peak` in each step from `from` to `to` seconds. A block of
-sound can span several steps, and the steps it reaches into get its peak.
-`dropped` is how many of the first steps `levels` no longer holds.
-*/
-export const addLevel = (
-  levels: readonly number[],
-  peak: number,
-  { from, to }: { from: number; to: number },
-  dropped = 0
-): number[] => {
-  const next = [...levels]
-  const first = Math.max(dropped, Math.floor(from / LEVEL_STEP))
-  // A hair under, so a block ending on a step's edge stays out of it.
-  const last = Math.max(first, Math.ceil(to / LEVEL_STEP - 1e-9) - 1)
-  for (let step = first; step <= last; step++) {
-    next[step - dropped] = Math.max(next[step - dropped] ?? 0, peak)
-  }
-
-  for (let step = 0; step < next.length; step++) {
-    next[step] ??= 0
-  }
-
-  return next
-}
-
-/**
-"1 slice", "2 slices".
-*/
-export const slicesText = (count: number) =>
-  `${count} ${count === 1 ? 'slice' : 'slices'}`
-
-/**
-The shortest slice a trim leaves at either end, in frames, as for a marker
-added by hand.
-*/
-export const MIN_SLICE_FRAMES = 32
-
-/**
-The note a slice with no clear note of its own starts from when it is moved
-by hand: middle C.
-*/
-export const DEFAULT_NOTE = 60
-
-const EMPTY: Range = { start: 0, end: 0 }
-
-const NO_NOTES: Readonly<Record<number, number>> = {}
-
-const clamp = (value: number, low: number, high: number) =>
-  Math.min(high, Math.max(low, value))
-
-/**
-Seconds as "1.25 s", or "1:02.5" from a minute up.
-*/
-export const formatSeconds = (seconds: number): string => {
-  // Rounded first, so 59.999 reads 1:00.0, not 60.00 s or 0:60.0.
-  if (seconds < 59.995) {
-    return `${seconds.toFixed(2)} s`
-  }
-
-  const tenths = Math.round(seconds * 10)
-  const minutes = Math.floor(tenths / 600)
-  return `${minutes}:${((tenths - minutes * 600) / 10).toFixed(1).padStart(4, '0')}`
-}
-
-/**
-A name for a new take: take-20261214-2130.
-*/
-export const takeName = (now: Date): string => {
-  const two = (value: number) => String(value).padStart(2, '0')
-  return `take-${now.getFullYear()}${two(now.getMonth() + 1)}${two(now.getDate())}-${two(now.getHours())}${two(now.getMinutes())}`
-}
-
-const peakIn = (data: Float32Array, range: Range): number => {
-  let peak = 0
-  for (let index = range.start; index < range.end; index++) {
-    const value = Math.abs(data[index]!)
-    if (value > peak) {
-      peak = value
-    }
-  }
-
-  return peak
-}
-
-/**
-How much louder a slice of `data` has to be to peak at `NORMALIZE_PEAK`,
-no more than `MAX_LEVEL_GAIN`. A silent slice stays as it is.
-*/
-export const levelGain = (data: Float32Array, range: Range): number => {
-  const peak = peakIn(data, range)
-  return peak === 0 ? 1 : Math.min(MAX_LEVEL_GAIN, NORMALIZE_PEAK / peak)
-}
-
-/**
-A level as "+6.2 dB" or "-1.5 dB".
-*/
-export const formatDecibels = (gain: number): string => {
-  const decibels = 20 * Math.log10(gain)
-  return `${decibels < 0 ? '-' : '+'}${Math.abs(decibels).toFixed(1)} dB`
-}
-
-/**
-Markers kept inside a new trim: in order, and none so near either end that
-it would leave a slice too short to hear.
-*/
-export const fitMarkers = (markers: readonly number[], trim: Range): number[] =>
-  normalizeMarkers(markers, trim).filter(
-    (marker) =>
-      marker - trim.start >= MIN_SLICE_FRAMES &&
-      trim.end - marker >= MIN_SLICE_FRAMES
-  )
-
-/**
-A saved set, read from its folder: the take and how it was cut.
-*/
-export type ReadSet = {
-  take: Take
-  trim: Range
-  markers: number[]
-  name: string
-  folder: string
-  dirty: false
-  kind: SliceKind
-  noteOverrides: Record<number, number>
-  loops: Range[]
-}
-
-/**
-Read the saved set in `folder`. Throws why it can't.
-*/
-export const readSet = (folder: string): ReadSet => {
-  const manifest = readSliceManifest(folder)
-  const take = loadTake(path.join(folder, manifest.take))
-  const noteOverrides: Record<number, number> = {}
-  const loops: Range[] = []
-  for (const slice of manifest.slices) {
-    if (slice.note !== undefined) {
-      noteOverrides[slice.start] = slice.note
-    }
-
-    // Saved from the slice's own start; kept here by place in the take.
-    if (slice.loopStart !== undefined && slice.loopEnd !== undefined) {
-      loops.push({
-        start: slice.start + slice.loopStart,
-        end: slice.start + slice.loopEnd,
-      })
-    }
-  }
-
-  return {
-    take,
-    trim: manifest.trim,
-    markers: manifest.slices.slice(1).map((slice) => slice.start),
-    // The folder is the set: it may have been renamed since it was saved.
-    name: path.basename(folder),
-    folder,
-    dirty: false,
-    kind: manifest.kind ?? 'hits',
-    noteOverrides,
-    loops,
-  }
-}
+// The sampler's parts live in their own modules; everything they export
+// for the screen and the tests is still exported from here.
+export {
+  MAX_HISTORY,
+  type Action,
+  type Confirm,
+  type PitchWorker,
+  type RecordingState,
+  type SamplerOptions,
+  type SamplerState,
+  type Screen,
+  type SliceNote,
+  type SoundPlayer,
+  type StartRecording,
+  type Take,
+} from './state.js'
+export {
+  addLevel,
+  CLIP_LEVEL,
+  DEFAULT_NOTE,
+  EVEN_COUNTS,
+  fitMarkers,
+  formatDecibels,
+  formatSeconds,
+  LEVEL_STEP,
+  levelGain,
+  MAX_LEVEL_GAIN,
+  MIN_SLICE_FRAMES,
+  NORMALIZE_PEAK,
+  SILENT_WARNING_SECONDS,
+  silentRecordingWarnings,
+  silentTakeAdvice,
+  slicesText,
+  takeName,
+  withoutLastWord,
+} from './take.js'
+export { SAVE_PAINT_MS } from './save.js'
+export { readSet, type ReadSet } from './sets.js'
 
 /**
 Everything tSampler does, without the screen: a take, how it is trimmed and
@@ -566,29 +149,9 @@ export class Sampler {
   Changes Backspace took back, the last one last, for Ctrl+Y.
   */
   private future: Snapshot[] = []
-  private recording: Recording | undefined
-  /**
-  The last take, when it came in silent: Shift+Z on the Record screen
-  opens it anyway.
-  */
-  private quietTake: Take | undefined
-  /**
-  A save waiting for "Saving…" to be drawn, so closing can finish it.
-  */
-  private pendingSave: (() => Promise<void>) | undefined
-
-  private saveDone: Promise<void> | undefined
-  /**
-  The recorder on its way up, so closing can wait for it and stop it.
-  */
-  private starting: Promise<StartedRecording> | undefined
-  private live = { peak: 0, seconds: 0 }
-  private levels: { values: number[]; seconds: number; dropped: number } = {
-    values: [],
-    seconds: 0,
-    dropped: 0,
-  }
-
+  private readonly recorder: TakeRecorder
+  private readonly saver: SetSaver
+  private readonly instrumentKeys: InstrumentKeys
   private evenStep = -1
   private columns = 72
   private playable: { take: Take; data: Float32Array } | undefined
@@ -608,15 +171,6 @@ export class Sampler {
   */
   private sliceLevels = new Map<string, number>()
   private closed = false
-  /**
-  Enter was pressed again while the recorder was starting: stop it as soon
-  as it has.
-  */
-  private stopWhenStarted = false
-  /**
-  Whether the recording has had anything but exact silence yet.
-  */
-  private heard = false
 
   private readonly confirmTwice: ConfirmTwice
   /**
@@ -639,6 +193,37 @@ export class Sampler {
         })
       },
     })
+    const context: SamplerContext = {
+      options,
+      state: () => this.state,
+      set: (changes) => {
+        this.set(changes)
+      },
+      change: (changes, message) => {
+        this.change(changes, message)
+      },
+      ask: (question, message, action, type) => {
+        this.ask(question, message, action, type)
+      },
+      loadTake: (take, setup) => {
+        this.loadTake(take, setup)
+      },
+      closed: () => this.closed,
+      slices: () => this.slices(),
+      noteOf: (index) => this.noteOf(index),
+      loopOf: (index) => this.loopOf(index),
+      findNotes: async () => this.findNotes(),
+      sliceGain: (index) => this.sliceGain(index),
+      levelOf: (take, slice) => this.levelOf(take, slice),
+      soundOff: () => this.soundOff(),
+      readSets: () => this.readSets(),
+      markSaved: () => {
+        this.saved = this.snapshot()
+      },
+    }
+    this.recorder = new TakeRecorder(context)
+    this.saver = new SetSaver(context)
+    this.instrumentKeys = new InstrumentKeys(context)
   }
 
   subscribe = (listener: () => void): (() => void) => {
@@ -668,30 +253,14 @@ export class Sampler {
       playing?.frame !== was?.frame || playing?.label !== was?.label
     const { recording } = this.state
     const changedLevel =
-      recording?.status === 'recording' &&
-      (recording.peak !== this.live.peak ||
-        recording.seconds !== this.live.seconds ||
-        recording.levels !== this.levels.values)
+      recording?.status === 'recording' && this.recorder.levelChanged(recording)
     if (!changedPlaying && !changedLevel) {
       return
     }
 
-    const silent = !this.heard && this.live.seconds >= SILENT_WARNING_SECONDS
     this.set({
       playing,
-      recording:
-        changedLevel && this.recording
-          ? {
-              ...recording,
-              peak: this.live.peak,
-              seconds: this.live.seconds,
-              maxPeak: this.recording.maxPeak,
-              levels: this.levels.values,
-              silentWarning: silent
-                ? silentRecordingWarnings(this.options.platform)
-                : undefined,
-            }
-          : recording,
+      recording: changedLevel ? this.recorder.withLevels(recording) : recording,
     })
   }
 
@@ -909,7 +478,7 @@ export class Sampler {
     // eslint-disable-next-line @typescript-eslint/switch-exhaustiveness-check
     switch (action) {
       case 'record': {
-        void this.record(type)
+        void this.recorder.record(type)
         break
       }
 
@@ -984,9 +553,9 @@ export class Sampler {
         if (
           action === 'wholeTake' &&
           this.state.screen === 'record' &&
-          this.quietTake !== undefined
+          this.recorder.quietTake !== undefined
         ) {
-          this.openQuietTake(this.quietTake)
+          this.recorder.openQuietTake(this.recorder.quietTake)
         } else {
           this.chop(action, type)
         }
@@ -1026,70 +595,23 @@ export class Sampler {
     key:
       'return' | 'escape' | 'backspace' | 'word' | 'clear' | 'keep' | undefined
   ) {
-    // → or End keeps the suggested name to type on after it.
-    if (key === 'keep') {
-      this.set({ saveNameSuggested: false })
-      return
-    }
+    this.saver.typeName(text, key)
+  }
 
-    const typedOver = this.state.saveNameSuggested
-    const current = typedOver ? '' : this.state.saveName
-    if (current === undefined) {
-      return
-    }
-
-    if (typedOver) {
-      this.set({ saveNameSuggested: false })
-    }
-
-    // Any other key is text.
-    // eslint-disable-next-line @typescript-eslint/switch-exhaustiveness-check
-    switch (key) {
-      case 'return': {
-        this.startSave(this.state.saveName ?? '')
-        break
-      }
-
-      case 'escape': {
-        this.set({ saveName: undefined, message: 'Not saved' })
-        break
-      }
-
-      case 'backspace': {
-        this.set({ saveName: [...current].slice(0, -1).join('') })
-        break
-      }
-
-      case 'word': {
-        // Back to the start of the word, as Ctrl+W does in a shell.
-        this.set({ saveName: withoutLastWord(current) })
-        break
-      }
-
-      case 'clear': {
-        this.set({ saveName: '' })
-        break
-      }
-
-      default: {
-        // Keep letters and digits in any language, spaces, - and _; saving
-        // makes the name safe for a folder anyway.
-        const typed = text.replaceAll(
-          /[^\p{Letter}\p{Mark}\p{Number} \-_]/gv,
-          ''
-        )
-        this.set({
-          saveName: [...(current + typed)].slice(0, SAFE_NAME_LENGTH).join(''),
-        })
-      }
-    }
+  /**
+  The folder a save under `typed` would make or replace, as the prompt
+  shows it: the name made safe, with -2, -3 and so on past sets already
+  there, and whether it replaces the set that is open.
+  */
+  saveTarget(typed: string): { name: string; replaces: boolean } {
+    return this.saver.saveTarget(typed)
   }
 
   /**
   Resolves once a save that has started is done.
   */
   async whenSaved(): Promise<void> {
-    await this.saveDone
+    await this.saver.whenSaved()
   }
 
   /**
@@ -1100,16 +622,9 @@ export class Sampler {
     this.closed = true
     this.confirmTwice.dispose()
     // A save that was about to start finishes before tSampler goes.
-    await this.pendingSave?.()
-    await this.saveDone
+    await this.saver.close()
     this.options.player.stop()
-    const started = await this.starting?.catch(() => undefined)
-    // Each is safe to stop again: it gives back the same stop.
-    await Promise.all(
-      [this.recording, started?.recording].map(async (recording) =>
-        recording?.stop()
-      )
-    )
+    await this.recorder.close()
   }
 
   private chop(action: Action, type?: KeyEventType): void {
@@ -1135,7 +650,7 @@ export class Sampler {
     }
 
     if (isLoopAction(action)) {
-      this.loopKey(action)
+      this.instrumentKeys.loopKey(action)
       return
     }
 
@@ -1268,7 +783,7 @@ export class Sampler {
       }
 
       case 'save': {
-        this.askName()
+        this.saver.askName()
         break
       }
 
@@ -1279,7 +794,7 @@ export class Sampler {
 
       case 'noteUp':
       case 'noteDown': {
-        this.moveNote(action === 'noteUp' ? 1 : -1)
+        this.instrumentKeys.moveNote(action === 'noteUp' ? 1 : -1)
         break
       }
 
@@ -1324,21 +839,6 @@ export class Sampler {
 
     this.set({ sensitivity })
     this.detect(sensitivity)
-  }
-
-  private askName(): void {
-    if (this.state.trim.end <= this.state.trim.start) {
-      this.set({
-        message: 'Nothing to save: it’s silent (Shift+Z keeps it all)',
-      })
-      return
-    }
-
-    const now = this.options.now ?? (() => new Date())
-    this.set({
-      saveName: this.state.name ?? takeName(now()),
-      saveNameSuggested: true,
-    })
   }
 
   private switchKind(): void {
@@ -1436,16 +936,7 @@ export class Sampler {
       kind,
       noteOverrides,
       loops,
-    }: {
-      trim: Range
-      markers: readonly number[]
-      name: string | undefined
-      folder: string | undefined
-      dirty: boolean
-      kind: SliceKind
-      noteOverrides: Readonly<Record<number, number>>
-      loops: readonly Range[]
-    }
+    }: TakeSetup
   ): void {
     this.options.player.stop()
     this.history = []
@@ -1474,27 +965,6 @@ export class Sampler {
   }
 
   /**
-  Shift+Z after a silent take: open it whole, quiet as it is.
-  */
-  private openQuietTake(take: Take): void {
-    this.quietTake = undefined
-    this.loadTake(take, {
-      trim: { start: 0, end: take.data.length },
-      markers: [],
-      name: undefined,
-      folder: undefined,
-      dirty: true,
-      kind: 'hits',
-      noteOverrides: NO_NOTES,
-      loops: [],
-    })
-    this.set({
-      silentTake: undefined,
-      message: 'Opened the quiet take whole: N makes it louder',
-    })
-  }
-
-  /**
   Drop what was worked out for the take that was open.
   */
   private forgetTakeWork(): void {
@@ -1503,200 +973,6 @@ export class Sampler {
     this.pitches = new Map()
     this.finding = new Set()
     this.sliceLevels = new Map()
-  }
-
-  private async record(type?: KeyEventType, confirmed = false): Promise<void> {
-    const { recording } = this.state
-    if (recording?.status === 'recording') {
-      await this.stopRecording()
-      return
-    }
-
-    if (recording?.status === 'starting') {
-      this.stopWhenStarted = true
-      this.set({
-        message: 'Starting the recorder… it stops as soon as it starts',
-      })
-      return
-    }
-
-    if (recording !== undefined) {
-      return
-    }
-
-    if (!confirmed && this.state.dirty) {
-      this.ask(
-        'record',
-        `Not saved. ${keyLabel('record')} again records over it, S saves`,
-        () => {
-          void this.record(undefined, true)
-        },
-        type
-      )
-      return
-    }
-
-    this.options.player.stop()
-    this.live = { peak: 0, seconds: 0 }
-    this.levels = { values: [], seconds: 0, dropped: 0 }
-    this.stopWhenStarted = false
-    this.heard = false
-    this.quietTake = undefined
-    this.set({
-      screen: 'record',
-      playing: undefined,
-      silentTake: undefined,
-      recording: {
-        status: 'starting',
-        seconds: 0,
-        peak: 0,
-        maxPeak: 0,
-        levels: [],
-      },
-    })
-    let started: StartedRecording
-    try {
-      this.starting = this.options.startRecording({
-        onLevel: (peak, seconds) => {
-          if (peak > 0) {
-            this.heard = true
-          }
-
-          // The meter falls back slowly, so short hits stay readable.
-          this.live = { peak: Math.max(peak, this.live.peak * 0.85), seconds }
-          const values = addLevel(
-            this.levels.values,
-            peak,
-            { from: this.levels.seconds, to: seconds },
-            this.levels.dropped
-          )
-          // Only the newest are kept, counting the steps let go.
-          const over = Math.max(0, values.length - MAX_LEVELS)
-          this.levels = {
-            values: over > 0 ? values.slice(over) : values,
-            seconds,
-            dropped: this.levels.dropped + over,
-          }
-        },
-        onEnd: (end) => {
-          if (end.kind !== 'stopped') {
-            void this.stopRecording(end)
-          }
-        },
-      })
-      started = await this.starting
-    } catch (error) {
-      this.starting = undefined
-      this.set({
-        recording: undefined,
-        message: `Couldn't record: ${(error as Error).message}`,
-      })
-      return
-    }
-
-    if (!started.recording) {
-      const why =
-        started.problems.length > 0
-          ? started.problems.join('; ')
-          : 'no recorder is installed'
-      this.set({ recording: undefined, message: `Couldn't record: ${why}` })
-      return
-    }
-
-    if (this.closed) {
-      // Quit while the recorder was starting: don't leave it running.
-      await started.recording.stop()
-      return
-    }
-
-    this.recording = started.recording
-    this.set({
-      recording: {
-        status: 'recording',
-        recorder: started.recording.recorder,
-        seconds: 0,
-        peak: 0,
-        maxPeak: 0,
-        levels: this.levels.values,
-      },
-    })
-    // It may have filled up or quit before it was ours to stop.
-    const { end } = started.recording
-    if (end !== undefined && end.kind !== 'stopped') {
-      await this.stopRecording(end)
-    } else if (this.stopWhenStarted) {
-      this.stopWhenStarted = false
-      await this.stopRecording()
-    }
-  }
-
-  private async stopRecording(end?: RecordingEnd): Promise<void> {
-    const { recording } = this
-    if (!recording || this.state.recording?.status !== 'recording') {
-      return
-    }
-
-    this.set({
-      recording: { ...this.state.recording, status: 'stopping' },
-    })
-    const data = await recording.stop()
-    this.recording = undefined
-    this.starting = undefined
-    const take = { data, sampleRate: recording.sampleRate }
-    const trim = trimRange(data, { sampleRate: take.sampleRate })
-    const notes: string[] = []
-    if (end?.kind === 'full') {
-      notes.push('it stopped at the length limit (--max)')
-    } else if (end?.kind === 'failed') {
-      notes.push(`the recorder stopped: ${end.reason}`)
-    }
-
-    if (data.length === 0) {
-      // Nothing to cut: keep whatever was open before.
-      this.set({
-        recording: undefined,
-        message: [
-          `Nothing came in from ${recording.recorder}, so check the mic or try --input`,
-          ...notes,
-        ].join('; '),
-      })
-      return
-    }
-
-    const seconds = formatSeconds(data.length / take.sampleRate)
-    if (trim.end <= trim.start) {
-      // Nothing to cut: stay on Record, with what to do, until the next take.
-      // The take open before, if any, stays open.
-      this.quietTake = take
-      this.set({
-        recording: undefined,
-        message: undefined,
-        silentTake: [
-          `The take is silent: ${seconds} from ${recording.recorder}, and nothing to cut.`,
-          silentTakeAdvice(data, this.options.platform),
-          ...notes.map((note) => `${note[0]!.toUpperCase()}${note.slice(1)}.`),
-          `${keyLabel('record')} records again. Shift+Z opens this take anyway.`,
-        ],
-      })
-      return
-    }
-
-    this.loadTake(take, {
-      trim,
-      markers: [],
-      name: undefined,
-      folder: undefined,
-      dirty: true,
-      kind: 'hits',
-      noteOverrides: NO_NOTES,
-      loops: [],
-    })
-    notes.unshift(`Recorded ${seconds} with ${recording.recorder}`)
-    if (recording.maxPeak >= CLIP_LEVEL) {
-      notes.push('it clipped, so record a little quieter')
-    }
-
-    this.set({ recording: undefined, message: notes.join('; ') })
   }
 
   private quit(type?: KeyEventType, confirmed = false): void {
@@ -2168,29 +1444,6 @@ export class Sampler {
     return this.playable.data
   }
 
-  private savedMessage(
-    slices: ReadonlyArray<{ note?: number; loopStart?: number }>,
-    folder: string
-  ): string {
-    // The set's name first, so a narrow window cuts the folder it is in.
-    const where = `${path.basename(folder)}, in ${homeShort(path.dirname(folder))}`
-    const saved = `Saved ${slicesText(slices.length)}${this.state.levelSlices ? ' at even levels' : ''}`
-    if (this.state.kind === 'hits') {
-      return `${saved} to ${where}`
-    }
-
-    const looped = slices.filter(
-      (slice) => slice.loopStart !== undefined
-    ).length
-    const without = slices.filter((slice) => slice.note === undefined).length
-    const missing =
-      without === 0
-        ? ''
-        : ` (${without} with no clear note: ↑ ↓ give ${without === 1 ? 'it' : 'them'} one)`
-    const loops = looped === 0 ? '' : `, ${looped} looped,`
-    return `${saved} as an instrument${loops}${missing} to ${where}`
-  }
-
   /**
   The note found in a slice's sound, worked out once for each slice.
   */
@@ -2220,515 +1473,4 @@ export class Sampler {
 
     return this.pitches.get(key)
   }
-
-  /**
-  Move the note of the slice under the cursor a semitone.
-  */
-  private moveNote(step: 1 | -1): void {
-    if (this.state.kind !== 'instrument') {
-      this.set({
-        message: 'Notes are for instruments: K makes this set one',
-      })
-      return
-    }
-
-    const index = sliceIndexAt(this.slices(), this.state.cursor)
-    const slice = this.slices()[index]
-    const current = this.noteOf(index)
-    if (!slice || !current) {
-      this.set({ message: 'Move the cursor onto a slice first' })
-      return
-    }
-
-    if (current.finding) {
-      this.set({ message: `Finding the note of slice ${index + 1}…` })
-      return
-    }
-
-    // A slice with no clear note starts at middle C.
-    const note =
-      current.note === undefined
-        ? DEFAULT_NOTE
-        : clamp(current.note + step, 0, 127)
-    if (note === current.note) {
-      this.set({ message: `Slice ${index + 1} is already ${noteName(note)}` })
-      return
-    }
-
-    // A note moved back to the one found is no longer set by hand.
-    const noteOverrides: Record<number, number> = Object.fromEntries(
-      Object.entries(this.state.noteOverrides).filter(
-        ([start]) => Number(start) !== slice.start
-      )
-    )
-    if (note !== current.detected) {
-      noteOverrides[slice.start] = note
-    }
-
-    this.change(
-      { noteOverrides },
-      `Slice ${index + 1}: ${noteName(note)}${note === current.detected ? ' (as found)' : ' (set by hand)'}`
-    )
-  }
-
-  /**
-  The slice under the cursor, for a key that works on an instrument's
-  slices, or undefined after saying why there is none.
-  */
-  private instrumentSlice(
-    what: string
-  ): { index: number; slice: Range; take: Take } | undefined {
-    const { take, kind, cursor } = this.state
-    if (kind !== 'instrument') {
-      this.set({ message: `${what} are for instruments: K makes this set one` })
-      return undefined
-    }
-
-    const index = sliceIndexAt(this.slices(), cursor)
-    const slice = this.slices()[index]
-    if (!take || !slice) {
-      this.set({ message: 'Move the cursor onto a slice first' })
-      return undefined
-    }
-
-    return { index, slice, take }
-  }
-
-  private loopText(loop: Range, take: Take): string {
-    const at = (frame: number) => formatSeconds(frame / take.sampleRate)
-    return `${at(loop.start).replace(' s', '')}–${at(loop.end)}`
-  }
-
-  private loopKey(action: LoopAction) {
-    if (action === 'findLoop') {
-      this.findOrRemoveLoop()
-    } else if (action === 'hold') {
-      this.hold()
-    } else {
-      this.markLoop(action === 'loopStart')
-    }
-  }
-
-  /**
-  Start or end the loop of the slice under the cursor there. The other end
-  stays where it was, or is the slice's own end or start when there was no
-  loop yet.
-  */
-  private markLoop(start: boolean): void {
-    const found = this.instrumentSlice('Loops')
-    if (!found) {
-      return
-    }
-
-    const { index, slice, take } = found
-    const at = clamp(
-      nearestZeroCrossing(take.data, this.state.cursor),
-      slice.start,
-      slice.end
-    )
-    const old = this.loopOf(index)
-    const shortest = minLoopFrames(take.sampleRate)
-    const loop = start
-      ? {
-          start: at,
-          end: old && old.end - at >= shortest ? old.end : slice.end,
-        }
-      : {
-          start: old && at - old.start >= shortest ? old.start : slice.start,
-          end: at,
-        }
-    if (loop.end - loop.start < shortest) {
-      this.set({
-        message: `Too short to loop: a loop is at least ${formatSeconds(shortest / take.sampleRate)}`,
-      })
-      return
-    }
-
-    this.change(
-      { loops: withLoop(this.state.loops, slice, loop) },
-      `Slice ${index + 1} loops ${this.loopText(loop, take)} (H hears it held)`
-    )
-  }
-
-  /**
-  Find a steady loop in the slice under the cursor, or take away the one it
-  has.
-  */
-  private findOrRemoveLoop(): void {
-    const found = this.instrumentSlice('Loops')
-    if (!found) {
-      return
-    }
-
-    const { index, slice, take } = found
-    if (this.loopOf(index)) {
-      this.change(
-        { loops: withLoop(this.state.loops, slice, undefined) },
-        `Slice ${index + 1} has no loop now (F finds one)`
-      )
-      return
-    }
-
-    const loop = findLoop(take.data, slice, take.sampleRate)
-    if (!loop) {
-      this.set({
-        message: `No steady part to loop in slice ${index + 1}: mark one with { and }`,
-      })
-      return
-    }
-
-    this.change(
-      { loops: withLoop(this.state.loops, slice, loop) },
-      `Found a loop in slice ${index + 1}: ${this.loopText(loop, take)} (H hears it held)`
-    )
-  }
-
-  /**
-  Play the slice under the cursor as a held key plays it: through to its
-  loop's end, then round the loop until stopped, with the seam blended as
-  tSoundKit blends it.
-  */
-  private hold(): void {
-    const found = this.instrumentSlice('Held notes')
-    if (!found || this.soundOff()) {
-      return
-    }
-
-    const { index, slice, take } = found
-    const loop = this.loopOf(index)
-    if (!loop) {
-      this.set({
-        message: `Slice ${index + 1} has no loop: F finds one, { and } mark one`,
-      })
-      return
-    }
-
-    const { player } = this.options
-    const scale = take.sampleRate / player.sampleRate
-    const sound = resample(
-      cutSlice(take.data, slice, { sampleRate: take.sampleRate }),
-      take.sampleRate,
-      player.sampleRate
-    )
-    const looped = loopSound(
-      sound,
-      {
-        start: Math.round((loop.start - slice.start) / scale),
-        end: Math.min(
-          sound.length,
-          Math.round((loop.end - slice.start) / scale)
-        ),
-      },
-      player.sampleRate
-    )
-    if (!looped) {
-      this.set({ message: `Slice ${index + 1}'s loop is too short to hold` })
-      return
-    }
-
-    player.play(looped.sound, {
-      origin: slice.start,
-      scale,
-      label: String(index + 1),
-      gain: this.sliceGain(index),
-      loopFrom: looped.loopFrom,
-    })
-    this.set({
-      playing: player.playing,
-      message: `Holding slice ${index + 1}: ${keyLabel('playStop')} stops`,
-    })
-  }
-
-  /**
-  The folder a save under `typed` would make or replace, as the prompt
-  shows it: the name made safe, with -2, -3 and so on past sets already
-  there, and whether it replaces the set that is open.
-  */
-  saveTarget(typed: string): { name: string; replaces: boolean } {
-    const wanted = this.wantedName(typed)
-    const replace = this.replacesOpenSet(wanted)
-    return {
-      name: sliceSetName(wanted, {
-        directory: this.options.directory,
-        replace,
-      }),
-      replaces: replace,
-    }
-  }
-
-  private wantedName(typed: string): string {
-    return typed.trim() === '' ? (this.state.name ?? 'sample') : typed.trim()
-  }
-
-  /**
-  Saving under the name of the set's own folder writes over it; any other
-  name, even one another set has, makes a new set.
-  */
-  private replacesOpenSet(wanted: string): boolean {
-    const { folder } = this.state
-    return (
-      folder !== undefined &&
-      path.dirname(folder) === this.options.directory &&
-      safeName(wanted) === path.basename(folder)
-    )
-  }
-
-  /**
-  Say "Saving…" first, then save once it is drawn.
-  */
-  private startSave(typed: string): void {
-    this.set({
-      saveName: undefined,
-      saveNameSuggested: false,
-      saving: true,
-      message: 'Saving…',
-    })
-    const run = async () => {
-      if (this.pendingSave !== run) {
-        return
-      }
-
-      this.pendingSave = undefined
-      const done = this.save(typed)
-      this.saveDone = done
-      await done
-    }
-
-    this.pendingSave = run
-    const defer =
-      this.options.defer ??
-      ((later: () => void) => {
-        setTimeout(later, SAVE_PAINT_MS)
-      })
-    defer(() => {
-      void run()
-    })
-  }
-
-  private async save(typed: string): Promise<void> {
-    if (this.state.kind === 'instrument') {
-      // Each slice is saved with its note.
-      await this.findNotes()
-    }
-
-    const { take, trim, markers, gain, levelSlices, kind } = this.state
-    if (!take) {
-      this.set({ saving: false, message: undefined })
-      return
-    }
-
-    const wanted = this.wantedName(typed)
-    const notes =
-      kind === 'instrument'
-        ? this.slices().map((_, index) => this.noteOf(index)?.note)
-        : undefined
-    // Loops are saved from each slice's own start, and only for instruments.
-    const loops =
-      kind === 'instrument'
-        ? this.slices().map((slice, index) => {
-            const loop = this.loopOf(index)
-            return loop
-              ? { start: loop.start - slice.start, end: loop.end - slice.start }
-              : undefined
-          })
-        : undefined
-    // Samples in the saved part that end up past full scale are cut off.
-    let clipped = 0
-    const data =
-      gain === 1
-        ? take.data
-        : take.data.map((value, index) => {
-            const louder = value * gain
-            if (
-              Math.abs(louder) > 1 &&
-              index >= trim.start &&
-              index < trim.end
-            ) {
-              clipped++
-            }
-
-            return clamp(louder, -1, 1)
-          })
-    try {
-      const saved = await saveSliceSetAsync(
-        wanted,
-        { data, sampleRate: take.sampleRate, trim, markers },
-        {
-          directory: this.options.directory,
-          replace: this.replacesOpenSet(wanted),
-          kind,
-          notes,
-          loops,
-        }
-      )
-      if (levelSlices) {
-        // Each slice is written again at its own level. The take keeps
-        // its one level, so the set can be cut again from it.
-        for (const slice of saved.manifest.slices) {
-          const level = this.levelOf(take, slice)
-          const sound = cutSlice(take.data, slice, {
-            sampleRate: take.sampleRate,
-          }).map((value) => value * level)
-          writeFileAtomic(
-            path.join(saved.folder, slice.file),
-            encodeWav(sound, take.sampleRate)
-          )
-        }
-      }
-
-      // The take stays as recorded, at its gain, so Backspace and N go on
-      // working; saving again writes the same louder take.
-      this.set({
-        saveName: undefined,
-        saving: false,
-        name: saved.name,
-        folder: saved.folder,
-        dirty: false,
-        sets: this.readSets(),
-        message:
-          clipped === 0
-            ? this.savedMessage(saved.manifest.slices, saved.folder)
-            : `${this.savedMessage(saved.manifest.slices, saved.folder)}; ${clipped} ${clipped === 1 ? 'sample' : 'samples'} clipped`,
-      })
-      this.saved = this.snapshot()
-    } catch (error) {
-      this.set({
-        saveName: undefined,
-        saving: false,
-        message: `Couldn't save: ${(error as Error).message}`,
-      })
-    }
-  }
 }
-
-export type Action =
-  | 'record'
-  | 'playStop'
-  | 'playTake'
-  | `slice${number}`
-  | 'left'
-  | 'right'
-  | 'leftFar'
-  | 'rightFar'
-  | 'home'
-  | 'end'
-  | 'previousMarker'
-  | 'nextMarker'
-  | 'zoomIn'
-  | 'zoomOut'
-  | 'addMarker'
-  | 'removeMarker'
-  | 'detect'
-  | 'sensitivityDown'
-  | 'sensitivityUp'
-  | 'even'
-  | 'clear'
-  | 'trimIn'
-  | 'trimOut'
-  | 'autoTrim'
-  | 'wholeTake'
-  | 'normalize'
-  | 'levelSlices'
-  | 'takeBack'
-  | 'bringBack'
-  | 'save'
-  | 'kind'
-  | 'noteUp'
-  | 'noteDown'
-  | 'loopStart'
-  | 'loopEnd'
-  | 'findLoop'
-  | 'hold'
-  | 'open'
-  | 'up'
-  | 'down'
-  | 'choose'
-  | 'switchScreen'
-  | 'help'
-  | 'silence'
-  | 'quit'
-
-/**
-Keep `snapshot` in `stack`, dropping the oldest past MAX_HISTORY.
-*/
-const remember = (stack: Snapshot[], snapshot: Snapshot): void => {
-  stack.push(snapshot)
-  if (stack.length > MAX_HISTORY) {
-    stack.shift()
-  }
-}
-
-/**
-The keys that ask before they act, each its own question.
-*/
-const QUESTIONS = new Set<Action>(['record', 'open', 'quit', 'clear'])
-
-/**
-How many slices show a loop: each shows the first loop wholly inside it.
-*/
-const shownLoops = ({ trim, markers, loops }: Snapshot): number =>
-  loops.length === 0
-    ? 0
-    : slicesOf(trim, markers).filter((slice) => loopIn(loops, slice)).length
-
-const SNAPSHOT_KEYS = [
-  'trim',
-  'markers',
-  'gain',
-  'levelSlices',
-  'kind',
-  'noteOverrides',
-  'loops',
-] as const satisfies ReadonlyArray<keyof Snapshot>
-
-const NOT_CHOP = new Set<Action>([
-  'record',
-  'open',
-  'up',
-  'down',
-  'choose',
-  'switchScreen',
-  'help',
-  'silence',
-  'quit',
-])
-
-const isChopAction = (action: Action) => !NOT_CHOP.has(action)
-
-type LoopAction = 'loopStart' | 'loopEnd' | 'findLoop' | 'hold'
-
-const LOOP_ACTIONS = new Set<Action>([
-  'loopStart',
-  'loopEnd',
-  'findLoop',
-  'hold',
-])
-
-const isLoopAction = (action: Action): action is LoopAction =>
-  LOOP_ACTIONS.has(action)
-
-/**
-The keys that still work while the help is showing.
-*/
-const WHILE_HELP = new Set<Action>(['help', 'silence', 'quit'])
-
-/**
-The keys the Load list takes.
-*/
-const WHILE_LOADING = new Set<Action>([
-  'up',
-  'down',
-  'home',
-  'end',
-  'choose',
-  'playStop',
-  'open',
-  'help',
-  'silence',
-  'quit',
-])
-
-/**
-The keys that still work while recording: Enter stops it.
-*/
-const WHILE_RECORDING = new Set<Action>(['record', 'help', 'silence', 'quit'])
