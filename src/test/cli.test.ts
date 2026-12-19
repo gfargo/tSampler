@@ -119,6 +119,15 @@ test('--help works anywhere on the line', (t) => {
   t.regex(result.stdout, /Keys: cut/v)
 })
 
+test('an empty --stream counts as not given, where it used to be refused', (t) => {
+  for (const value of ['', ' ']) {
+    const result = run(cli, ['--stream', value, path.join(here, 'nope.wav')])
+    t.is(result.status, 1)
+    t.notRegex(result.stderr, /--stream/v)
+    t.regex(result.stderr, /Can't open .+nope\.wav/v)
+  }
+})
+
 test('no player starts when the file is missing or there is no terminal', (t) => {
   const marker = path.join(temporaryDirectory(), 'started')
   const stream = `node -e "require('fs').writeFileSync(process.argv[1],'x')" ${marker}`

@@ -22,6 +22,7 @@ import {
   soundPart,
   type HubState,
   type HeaderPart,
+  type SoundState,
 } from '@gfargo/tsoundkit/header'
 import {
   cellWidth,
@@ -56,6 +57,7 @@ import {
   type Sampler,
   type SamplerState,
 } from '../sampler.js'
+import type { Output } from '../audio/output.js'
 import { actionFor, helpSections, keyLabel, SHARED } from './keys.js'
 import {
   levelRows,
@@ -88,13 +90,9 @@ export type AppProps = {
   */
   readonly soundOn: boolean
   /**
-  The player's name, for the header when it plays with loose timing.
+  The sound output, for the header's sound part.
   */
-  readonly player?: string
-  /**
-  No player was found, so there is no sound.
-  */
-  readonly noPlayer?: boolean
+  readonly output?: Pick<Output, 'sound'>
   /**
   The sound goes only to tFx (`--output none`), so it is heard only while
   tFx runs.
@@ -649,8 +647,7 @@ export const headerPartsOf = ({
   instrument,
   dirty,
   soundOn,
-  player = 'player',
-  noPlayer,
+  sound,
   sends,
   fx,
 }: {
@@ -659,8 +656,11 @@ export const headerPartsOf = ({
   readonly instrument: boolean
   readonly dirty: boolean
   readonly soundOn: boolean
-  readonly player?: string
-  readonly noPlayer?: boolean
+  /**
+  How the sound stands, from the output. Without it, the sound is off
+  unless `soundOn`.
+  */
+  readonly sound?: SoundState
   /**
   The sound goes only to tFx, as with `--output none`.
   */
@@ -678,13 +678,30 @@ export const headerPartsOf = ({
     name !== undefined &&
       instrument && { text: 'instrument', dim: true, drop: 2 },
     name !== undefined && dirty && { text: '(not saved)', color: 'wait' },
-    soundPart({
-      player,
-      noPlayer,
-      off: !noPlayer && (!soundOn || (sends === true && fx === undefined)),
-    }),
+    soundPartOf({ soundOn, sound, sends, fx }),
     fxPart(fx),
   ])
+
+/**
+The sound part: as the output says, except that sound turned off while it
+goes to tFx says nothing once tFx is there, since it is heard through tFx.
+*/
+const soundPartOf = ({
+  soundOn,
+  sound,
+  sends,
+  fx,
+}: {
+  readonly soundOn: boolean
+  readonly sound?: SoundState
+  readonly sends?: boolean
+  readonly fx?: HubState
+}): HeaderPart | undefined => {
+  const state = sound ?? (soundOn && sends !== true ? {} : { off: true })
+  return sends === true && fx !== undefined && state.off === true
+    ? undefined
+    : soundPart(state)
+}
 
 /**
 A part of a status line. Parts with a higher `drop` go first when the line
@@ -917,8 +934,7 @@ const typeKey = (sampler: Sampler, character: string, key: Key): void => {
 export default function App({
   sampler,
   soundOn,
-  player,
-  noPlayer,
+  output,
   sends,
   send,
   directory,
@@ -1125,8 +1141,7 @@ export default function App({
           instrument: state.kind === 'instrument',
           dirty: state.dirty,
           soundOn,
-          player,
-          noPlayer,
+          sound: output?.sound,
           sends,
           fx,
         })}
