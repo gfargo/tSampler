@@ -41,6 +41,7 @@ import { CannotSuspendError } from '@gfargo/tsoundkit/terminal'
 import { encodeWav, resample } from '@gfargo/tsoundkit/wav'
 import type { Playing, PlayOptions } from './audio/player.js'
 import { findLoop, loopIn, minLoopFrames, withLoop } from './loop.js'
+import { keyLabel } from './ui/keys.js'
 
 export type Screen = 'record' | 'chop' | 'open'
 
@@ -720,7 +721,7 @@ export class Sampler {
   suspend(suspend: () => Promise<void>): void {
     if (this.state.recording !== undefined) {
       this.set({
-        message: 'Recording: Enter stops it before Ctrl+Z suspends',
+        message: `Recording: ${keyLabel('record')} stops it before Ctrl+Z suspends`,
       })
       return
     }
@@ -775,14 +776,16 @@ export class Sampler {
     }
 
     if (this.state.recording !== undefined && !WHILE_RECORDING.has(action)) {
-      this.set({ message: 'Recording: Enter stops it' })
+      this.set({ message: `Recording: ${keyLabel('record')} stops it` })
       return
     }
 
     // The Load list takes only its own keys, so none reaches the take
     // behind it.
     if (this.state.screen === 'open' && !WHILE_LOADING.has(action)) {
-      this.set({ message: '↑ ↓ choose, Enter loads, Esc goes back' })
+      this.set({
+        message: `↑ ↓ choose, Enter loads, ${keyLabel('silence')} goes back`,
+      })
       return
     }
 
@@ -997,7 +1000,9 @@ export class Sampler {
     const { take } = this.state
     if (!take) {
       if (this.state.screen === 'chop' || isChopAction(action)) {
-        this.set({ message: 'Record a take first (Enter), or open one (L)' })
+        this.set({
+          message: `Record a take first (${keyLabel('record')}), or open one (L)`,
+        })
       }
 
       return
@@ -1181,7 +1186,7 @@ export class Sampler {
       () => {
         this.change(
           { markers: [] },
-          'Cleared every marker: one slice. Backspace takes it back'
+          `Cleared every marker: one slice. ${keyLabel('takeBackNote')} takes it back`
         )
       },
       type
@@ -1257,7 +1262,7 @@ export class Sampler {
       dirty: true,
       message:
         hidden > 0
-          ? `${message}; ${hidden === 1 ? 'a loop is' : `${hidden} loops are`} hidden, as a slice keeps one whole loop (Backspace takes it back)`
+          ? `${message}; ${hidden === 1 ? 'a loop is' : `${hidden} loops are`} hidden, as a slice keeps one whole loop (${keyLabel('takeBackNote')} takes it back)`
           : message,
     })
   }
@@ -1405,7 +1410,7 @@ export class Sampler {
     if (!confirmed && this.state.dirty) {
       this.ask(
         'record',
-        'Not saved. Enter again records over it, S saves',
+        `Not saved. ${keyLabel('record')} again records over it, S saves`,
         () => {
           void this.record(undefined, true)
         },
@@ -1553,7 +1558,7 @@ export class Sampler {
           `The take is silent: ${seconds} from ${recording.recorder}, and nothing to cut.`,
           silentTakeAdvice(data, this.options.platform),
           ...notes.map((note) => `${note[0]!.toUpperCase()}${note.slice(1)}.`),
-          'Enter records again. Shift+Z opens this take anyway.',
+          `${keyLabel('record')} records again. Shift+Z opens this take anyway.`,
         ],
       })
       return
@@ -2299,7 +2304,7 @@ export class Sampler {
     })
     this.set({
       playing: player.playing,
-      message: `Holding slice ${index + 1}: Space stops`,
+      message: `Holding slice ${index + 1}: ${keyLabel('playStop')} stops`,
     })
   }
 

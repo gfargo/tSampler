@@ -1,6 +1,6 @@
 /**
-The command-line flags, as meow reads them. `bin.ts` gives the same list to
-the launch check, so it knows which flags take a value.
+The command-line flags, as meow reads them. `LAUNCH` gives the same list to
+the flag and terminal checks, so they know which flags take a value.
 */
 export const FLAGS = {
   input: { type: 'string', shortFlag: 'i' },
@@ -12,7 +12,8 @@ export const FLAGS = {
   max: { type: 'number' },
   folder: { type: 'string' },
   fx: { type: 'boolean', default: true },
-  theme: { type: 'string', default: 'auto' },
+  // No default, so the settings file's theme counts when it isn't typed.
+  theme: { type: 'string' },
 } as const
 
 /**

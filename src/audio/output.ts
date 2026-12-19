@@ -106,6 +106,11 @@ export type OpenOutputOptions = {
   streamCommand?: string
   latency?: number
   /**
+  How many times bigger the player's own buffer is, from 1 (its own size)
+  to 4, as the `playerBuffer` setting.
+  */
+  playerBuffer?: number
+  /**
   Send the sound to tFx while it is running, as `--fx`. On unless false.
   */
   fx?: boolean
@@ -133,6 +138,7 @@ export const openOutput = async ({
   prefer,
   streamCommand,
   latency,
+  playerBuffer,
   fx = true,
   platform = process.platform,
   available = (player) => isOnPath(player.command),
@@ -143,7 +149,9 @@ export const openOutput = async ({
     return { output: fx ? silentSendOutput() : silentOutput() }
   }
 
-  const known = streamPlayers(platform, APP_NAME)
+  const known = streamPlayers(platform, APP_NAME, {
+    bufferScale: playerBuffer,
+  })
   let players: StreamPlayer[] = known
   if (streamCommand !== undefined) {
     const custom = parseStreamPlayer(streamCommand)

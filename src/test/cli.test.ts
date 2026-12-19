@@ -10,10 +10,19 @@ const here = path.dirname(fileURLToPath(import.meta.url))
 const bin = path.join(here, '..', 'bin.js')
 const cli = path.join(here, '..', 'cli.js')
 
+// A config folder of its own, so the user's settings file plays no part.
+const config = temporaryDirectory()
+
 const run = (file: string, words: string[]) =>
   spawnSync(process.execPath, [file, ...words], {
     encoding: 'utf8',
-    env: { ...process.env, ...Object.fromEntries([['NO_COLOR', '1']]) },
+    env: {
+      ...process.env,
+      ...Object.fromEntries([
+        ['NO_COLOR', '1'],
+        ['TSOUNDKIT_CONFIG_DIR', config],
+      ]),
+    },
   })
 
 test('without a terminal, the app says so and stops', (t) => {
@@ -37,6 +46,7 @@ test('--help lists the keys without a terminal', (t) => {
   )
   t.regex(result.stdout, /L or ` +Load a saved set/v)
   t.regex(result.stdout, /Keys: app\n {4}\?, \/ +Show or hide the help/v)
+  t.regex(result.stdout, /can be kept in\n {4}.+tsampler.settings\.json/v)
 })
 
 test('--theme takes auto, dark or light', (t) => {
@@ -98,4 +108,23 @@ test('an unknown recorder is refused', (t) => {
   const result = run(cli, ['--input', 'tape'])
   t.is(result.status, 1)
   t.regex(result.stderr, /tape isn't a recorder tSampler knows/v)
+})
+
+test('a flag given twice is refused in one line, with exit 2', (t) => {
+  const result = run(bin, ['-i', 'sox', '-i', 'arecord'])
+  t.is(result.status, 2)
+  t.is(result.stderr.trim(), '--input can be given only once')
+  t.is(result.stdout, '')
+})
+
+test('an unknown flag is refused, before the terminal is asked for', (t) => {
+  const result = run(bin, ['--tmepo', '120'])
+  t.is(result.status, 2)
+  t.is(result.stderr.trim(), 'Unknown flag --tmepo. Run tsampler --help')
+})
+
+test('--help works anywhere on the line', (t) => {
+  const result = run(bin, ['list', '--help'])
+  t.is(result.status, 0)
+  t.regex(result.stdout, /Keys: cut/v)
 })

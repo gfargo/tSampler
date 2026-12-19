@@ -27,13 +27,15 @@ import {
   SLICES_DIR_VARIABLE,
   slicesDirectory,
 } from '@gfargo/tsoundkit/slices'
+import { checkTerminal, readFlags } from '@gfargo/tsoundkit/cli'
 import meow from 'meow'
 import React from 'react'
 import { APP_NAME, openOutput, playsSound } from './audio/output.js'
-import { FLAGS } from './flags.js'
+import { FLAGS, LAUNCH } from './flags.js'
 import { Sampler } from './sampler.js'
 import App from './ui/app.js'
-import { HELP_SECTIONS } from './ui/keys.js'
+import { defaultSettingsPath, readSettings, startOptions } from './settings.js'
+import { applyKeys, helpSections } from './ui/keys.js'
 
 const recorderNames = [
   ...new Set(
@@ -46,8 +48,10 @@ const recorderNames = [
 ]
 
 /* eslint-disable unicorn/no-incorrect-template-string-interpolation -- the help shows literal {rate} placeholders */
-const cli = meow(
-  `
+const cli = readFlags(
+  () =>
+    meow(
+      `
   Usage
     $ tsampler                Record from the mic and cut the take into slices
     $ tsampler <file.wav>     Cut up a WAV file
@@ -70,6 +74,11 @@ const cli = meow(
     --theme             Colours for a dark or light background: auto (asks
                         the terminal), dark or light (default auto)
 
+  Settings
+    --output, --stream, --latency and --theme can be kept in
+    ${defaultSettingsPath()},
+    with playerBuffer and your own keys; a flag wins over the file.
+
   Recording
     tSampler records through a program on your PATH: parecord or arecord on
     Linux, SoX (rec) or FFmpeg anywhere. Install SoX for the easiest start:
@@ -79,17 +88,21 @@ const cli = meow(
     S saves the take and its slices in a folder of their own: take.wav,
     01.wav, 02.wav, ... and slices.json, in the folder every tSoundKit app
     shares, ready for the other apps to use.
-${HELP_SECTIONS.map(
-  ([title, keys]) =>
-    `\n  Keys: ${title.toLowerCase()}\n${keys
-      .map(([key, what]) => `    ${key.padEnd(20)}${what}`)
-      .join('\n')}`
-).join('\n')}
+${helpSections()
+  .map(
+    ([title, keys]) =>
+      `\n  Keys: ${title.toLowerCase()}\n${keys
+        .map(([key, what]) => `    ${key.padEnd(20)}${what}`)
+        .join('\n')}`
+  )
+  .join('\n')}
 `,
-  {
-    importMeta: import.meta,
-    flags: FLAGS,
-  }
+      {
+        importMeta: import.meta,
+        flags: FLAGS,
+      }
+    ),
+  LAUNCH
 )
 /* eslint-enable unicorn/no-incorrect-template-string-interpolation -- end of help text */
 
@@ -119,8 +132,7 @@ if (
 
 const isThemeSetting = (value: string): value is ThemeSetting =>
   (THEME_SETTINGS as readonly string[]).includes(value)
-const { theme } = flags
-if (!isThemeSetting(theme)) {
+if (flags.theme !== undefined && !isThemeSetting(flags.theme)) {
   fail('--theme must be auto, dark or light')
 }
 
@@ -175,7 +187,28 @@ if (flags.recordCommand !== undefined) {
   chosen = known.filter((recorder) => recorder.name === flags.input)
 }
 
-const problems: Array<{ id: string; text: string }> = []
+// The settings file, under the flags: a flag typed wins over it. A flag
+// that names the sound (--output or --stream) sets it whole, so the file's
+// other one doesn't get in its way.
+const settingsFile = defaultSettingsPath()
+const { settings, problems: settingsProblems } = readSettings(settingsFile)
+const namesSound = flags.output !== undefined || flags.stream !== undefined
+const options = startOptions(
+  namesSound ? { ...settings, output: undefined, stream: undefined } : settings,
+  {
+    output: flags.output,
+    stream: flags.stream,
+    latency: flags.latency,
+    theme: flags.theme,
+  }
+)
+// The user's keys for the shared actions, before anything names a key.
+const keyProblems = applyKeys(settings.keys, settingsFile)
+
+const problems: Array<{ id: string; text: string }> = [
+  ...settingsProblems,
+  ...keyProblems,
+].map((text, index) => ({ id: `settings-${index}`, text }))
 if (chosen.every((recorder) => !isOnPath(recorder.command))) {
   problems.push({
     id: 'recorder',
@@ -197,9 +230,10 @@ const setFolder = (word: string): string | undefined => {
 }
 
 const { output, problem: soundProblem } = await openOutput({
-  prefer: flags.output,
-  streamCommand: flags.stream,
-  latency: flags.latency,
+  prefer: options.output,
+  streamCommand: options.stream,
+  latency: options.latency,
+  playerBuffer: options.playerBuffer,
   fx: flags.fx,
 })
 if (soundProblem !== undefined) {
@@ -253,9 +287,14 @@ if (opening !== undefined) {
   }
 }
 
+// Checked after the flags and the file to open, so a mistyped flag or a file
+// that can't be opened in a script is named as such rather than as a missing
+// terminal.
+checkTerminal(LAUNCH)
+
 // The colours for the terminal's background, asked before Ink starts so the
 // answer doesn't land in the keys.
-setTheme(await detectTheme({ setting: theme as ThemeSetting }))
+setTheme(await detectTheme({ setting: options.theme }))
 
 // Ink asks the terminal about key-release support as it starts; raw mode
 // first keeps the answer off the screen.
