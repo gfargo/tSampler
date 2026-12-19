@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.8.0](https://github.com/gfargo/tSampler/compare/v0.7.1...v0.8.0) (2026-12-19)
+
+
+### 🌟 New Features
+
+* key rebinding, playerBuffer and shared flags (tSoundKit 0.24) ([#47](https://github.com/gfargo/tSampler/issues/47)) ([4ee51a9](https://github.com/gfargo/tSampler/commit/4ee51a984e4146b7e82ca93a8e276a24b61da3cd))
+
 ## [0.7.1](https://github.com/gfargo/tSampler/compare/v0.7.0...v0.7.1) (2026-12-18)
 
 

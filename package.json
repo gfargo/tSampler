@@ -1,6 +1,6 @@
 {
   "name": "@gfargo/tsampler",
-  "version": "0.7.1",
+  "version": "0.8.0",
   "description": "A sampler for your terminal: record from the mic or open a WAV, trim it, cut it into slices by hand or at each hit, and save them as WAV files. Built with React and Ink.",
   "license": "MIT",
   "repository": "github:gfargo/tSampler",
