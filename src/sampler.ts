@@ -171,6 +171,10 @@ export class Sampler {
   */
   private sliceLevels = new Map<string, number>()
   private closed = false
+  /**
+  Quit was pressed while a set was saving: quit once it is saved.
+  */
+  private quitAfterSave = false
 
   private readonly confirmTwice: ConfirmTwice
   /**
@@ -217,8 +221,9 @@ export class Sampler {
       levelOf: (take, slice) => this.levelOf(take, slice),
       soundOff: () => this.soundOff(),
       readSets: () => this.readSets(),
-      markSaved: () => {
-        this.saved = this.snapshot()
+      snapshot: () => this.snapshot(),
+      markSaved: (saved = this.snapshot()) => {
+        this.saved = saved
       },
     }
     this.recorder = new TakeRecorder(context)
@@ -435,7 +440,28 @@ export class Sampler {
   question.
   */
   act(action: Action, type?: KeyEventType): void {
-    if (this.state.saving) {
+    // Keys go on working while a set saves on the worker; saving again
+    // and quitting wait for it.
+    if (action === 'save' && this.state.saving) {
+      this.set({ message: 'Still saving the last one' })
+      return
+    }
+
+    if (action === 'quit' && this.state.saving) {
+      this.set({ message: 'Saving… then quitting' })
+      if (!this.quitAfterSave) {
+        this.quitAfterSave = true
+        // A save still waiting to be drawn starts now.
+        void this.saver.close().then(() => {
+          this.quitAfterSave = false
+          this.quit(type)
+        })
+      }
+
+      return
+    }
+
+    if (this.saver.holdsKeys) {
       return
     }
 

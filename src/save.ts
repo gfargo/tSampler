@@ -1,16 +1,21 @@
 import path from 'node:path'
-import { writeFileAtomic } from '@gfargo/tsoundkit/autosave'
 import {
-  cutSlice,
   SAFE_NAME_LENGTH,
   safeName,
-  saveSliceSetAsync,
+  saveSliceSetStaged,
   sliceSetName,
+  type SliceSetTake,
+  type StagedSliceSet,
 } from '@gfargo/tsoundkit/slices'
 import { homeShort } from '@gfargo/tsoundkit/text'
-import { encodeWav } from '@gfargo/tsoundkit/wav'
-import type { SamplerContext, SamplerOptions, SamplerState } from './state.js'
-import { clamp, slicesText, takeName, withoutLastWord } from './take.js'
+import type { SaveSliceSetJobOptions } from '@gfargo/tsoundkit/worker'
+import {
+  SNAPSHOT_KEYS,
+  type SamplerContext,
+  type SamplerOptions,
+  type SamplerState,
+} from './state.js'
+import { slicesText, takeName, withoutLastWord } from './take.js'
 
 /**
 How long a save waits for "Saving…" to be drawn, in ms: a little over one
@@ -29,6 +34,11 @@ export class SetSaver {
   private pendingSave: (() => Promise<void>) | undefined
 
   private saveDone: Promise<void> | undefined
+  /**
+  A save is working out what to write: until it is on its way, keys wait,
+  so what is saved is what was there when Enter was pressed.
+  */
+  private preparing = false
 
   constructor(private readonly context: SamplerContext) {}
 
@@ -120,6 +130,13 @@ export class SetSaver {
   }
 
   /**
+  Whether keys wait: a save is getting ready. Once it is writing they work.
+  */
+  get holdsKeys(): boolean {
+    return this.preparing
+  }
+
+  /**
   Resolves once a save that has started is done.
   */
   async whenSaved(): Promise<void> {
@@ -185,6 +202,7 @@ export class SetSaver {
       saving: true,
       message: 'Saving…',
     })
+    this.preparing = true
     const run = async () => {
       if (this.pendingSave !== run) {
         return
@@ -215,86 +233,78 @@ export class SetSaver {
 
     const { take, trim, markers, gain, levelSlices, kind } = this.state
     if (!take) {
+      this.preparing = false
       this.set({ saving: false, message: undefined })
       return
     }
 
+    // What is saved: keys go on working meanwhile, so the cuts can change
+    // before it is done.
+    const kept = this.context.snapshot()
     const wanted = this.wantedName(typed)
+    const slices = this.context.slices()
     const notes =
       kind === 'instrument'
-        ? this.context
-            .slices()
-            .map((_, index) => this.context.noteOf(index)?.note)
+        ? slices.map((_, index) => this.context.noteOf(index)?.note)
         : undefined
     // Loops are saved from each slice's own start, and only for instruments.
     const loops =
       kind === 'instrument'
-        ? this.context.slices().map((slice, index) => {
+        ? slices.map((slice, index) => {
             const loop = this.context.loopOf(index)
             return loop
               ? { start: loop.start - slice.start, end: loop.end - slice.start }
               : undefined
           })
         : undefined
-    // Samples in the saved part that end up past full scale are cut off.
-    let clipped = 0
-    const data =
-      gain === 1
-        ? take.data
-        : take.data.map((value, index) => {
-            const louder = value * gain
-            if (
-              Math.abs(louder) > 1 &&
-              index >= trim.start &&
-              index < trim.end
-            ) {
-              clipped++
-            }
-
-            return clamp(louder, -1, 1)
-          })
+    const sliceGains = levelSlices
+      ? slices.map((slice) => this.context.levelOf(take, slice))
+      : undefined
+    const writing = this.write(
+      wanted,
+      { data: take.data, sampleRate: take.sampleRate, trim, markers },
+      {
+        directory: this.options.directory,
+        replace: this.replacesOpenSet(wanted),
+        kind,
+        notes,
+        loops,
+        gain,
+        sliceGains,
+      }
+    )
+    // On its way: keys work again while it is written.
+    this.preparing = false
     try {
-      const saved = await saveSliceSetAsync(
-        wanted,
-        { data, sampleRate: take.sampleRate, trim, markers },
-        {
-          directory: this.options.directory,
-          replace: this.replacesOpenSet(wanted),
-          kind,
-          notes,
-          loops,
-        }
-      )
-      if (levelSlices) {
-        // Each slice is written again at its own level. The take keeps
-        // its one level, so the set can be cut again from it.
-        for (const slice of saved.manifest.slices) {
-          const level = this.context.levelOf(take, slice)
-          const sound = cutSlice(take.data, slice, {
-            sampleRate: take.sampleRate,
-          }).map((value) => value * level)
-          writeFileAtomic(
-            path.join(saved.folder, slice.file),
-            encodeWav(sound, take.sampleRate)
-          )
-        }
+      // The take is saved at its gain, with samples past full scale cut
+      // off. Levelled slices are each cut from the take as recorded, at
+      // their own level; the take keeps its one level, so the set can be
+      // cut again from it.
+      const saved = await writing
+      const { clipped } = saved
+      const message =
+        clipped === 0
+          ? this.savedMessage(saved.manifest.slices, saved.folder)
+          : `${this.savedMessage(saved.manifest.slices, saved.folder)}; ${clipped} ${clipped === 1 ? 'sample' : 'samples'} clipped`
+      if (this.state.take !== take) {
+        // Another take was opened or recorded while it saved.
+        this.set({ saving: false, sets: this.context.readSets(), message })
+        return
       }
 
       // The take stays as recorded, at its gain, so Backspace and N go on
       // working; saving again writes the same louder take.
+      const now = this.context.snapshot()
       this.set({
         saveName: undefined,
         saving: false,
         name: saved.name,
         folder: saved.folder,
-        dirty: false,
+        dirty: SNAPSHOT_KEYS.some((key) => now[key] !== kept[key]),
         sets: this.context.readSets(),
-        message:
-          clipped === 0
-            ? this.savedMessage(saved.manifest.slices, saved.folder)
-            : `${this.savedMessage(saved.manifest.slices, saved.folder)}; ${clipped} ${clipped === 1 ? 'sample' : 'samples'} clipped`,
+        message,
       })
-      this.context.markSaved()
+      this.context.markSaved(kept)
     } catch (error) {
       this.set({
         saveName: undefined,
@@ -302,6 +312,34 @@ export class SetSaver {
         message: `Couldn't save: ${(error as Error).message}`,
       })
     }
+  }
+
+  /**
+  Encode and write the set on tSoundKit's worker, with a copy of the take
+  moved to it, as the take stays open here. Without a worker it is written
+  here, a stretch at a time between turns.
+  */
+  private async write(
+    name: string,
+    take: SliceSetTake,
+    options: SaveSliceSetJobOptions
+  ): Promise<StagedSliceSet> {
+    const { worker } = this.options
+    if (worker === undefined) {
+      return saveSliceSetStaged(name, take, options)
+    }
+
+    const data = new Float32Array(take.data)
+    const result = await worker.run(
+      'saveSliceSet',
+      { name, take: { ...take, data }, options },
+      { transfer: [data.buffer] }
+    )
+    if (!result.ok) {
+      throw new Error(result.error)
+    }
+
+    return result.value
   }
 
   private savedMessage(

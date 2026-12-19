@@ -196,15 +196,16 @@ export type SamplerOptions = {
   */
   defer?: (run: () => void) => void
   /**
-  Finds slices' notes off the main thread, so drawing a slice never waits
-  on it: tSoundKit's audio worker. Without it a note is found the first time
-  its slice is drawn.
+  Finds slices' notes and saves sets off the main thread, so drawing a
+  slice or saving a long take never holds up the sound or the keys:
+  tSoundKit's audio worker. Without it a note is found the first time its
+  slice is drawn, and a set is saved on the main thread between turns.
   */
   worker?: PitchWorker
 }
 
 /**
-What finds notes off the main thread.
+What finds notes and saves sets off the main thread.
 */
 export type PitchWorker = Pick<AudioWorker, 'run'>
 
@@ -279,9 +280,13 @@ export type SamplerContext = {
   soundOff(): boolean
   readSets(): SliceSetEntry[]
   /**
-  Keep the cuts as they stand as the saved ones.
+  The cuts, trim and levels as they stand.
   */
-  markSaved(): void
+  snapshot(): Snapshot
+  /**
+  Keep `saved` (default: the cuts as they stand) as the saved ones.
+  */
+  markSaved(saved?: Snapshot): void
 }
 
 export type Action =

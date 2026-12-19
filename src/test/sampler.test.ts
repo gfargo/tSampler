@@ -558,7 +558,7 @@ test('S asks for a name and saves the slices where every app finds them', async 
   ])
 })
 
-test('a save says Saving… first, holds keys until done, and finishes on close', async (t) => {
+test('a save says Saving… first, keeps keys working, and finishes on close', async (t) => {
   const later: Array<() => void> = []
   const { sampler, directory } = makeSampler({
     defer(run) {
@@ -572,13 +572,24 @@ test('a save says Saving… first, holds keys until done, and finishes on close'
   t.true(sampler.getState().saving)
   t.is(sampler.getState().message, 'Saving…')
   t.deepEqual(fs.readdirSync(directory), [])
-  // Keys wait.
-  sampler.act('clear')
+  // Keys wait while it gets ready, so it saves what was there at Enter.
+  sampler.act('even')
   t.is(sampler.slices().length, 3)
   later[0]!()
+  // Then they work while it is written, but another save waits.
+  sampler.act('even')
+  t.is(sampler.slices().length, 4)
+  sampler.act('save')
+  t.is(sampler.getState().saveName, undefined)
+  t.is(sampler.getState().message, 'Still saving the last one')
+  t.true(sampler.getState().saving)
   await sampler.whenSaved()
   t.false(sampler.getState().saving)
   t.regex(sampler.getState().message!, /^Saved 3 slices/v)
+  // What was saved is the 3 slices; the cut made since isn't saved yet.
+  t.true(sampler.getState().dirty)
+  sampler.act('takeBack')
+  t.false(sampler.getState().dirty)
   // A save still waiting when tSampler closes is finished first.
   sampler.act('even')
   sampler.act('save')
@@ -586,6 +597,46 @@ test('a save says Saving… first, holds keys until done, and finishes on close'
   await sampler.close()
   t.false(sampler.getState().dirty)
   later[1]!()
+  t.is(fs.readdirSync(directory).length, 1)
+})
+
+test('quitting while a set saves waits for the save', async (t) => {
+  const later: Array<() => void> = []
+  const { sampler, directory, quits } = makeSampler({
+    defer(run) {
+      later.push(run)
+    },
+  })
+  sampler.setTake(take())
+  sampler.act('detect')
+  sampler.act('save')
+  sampler.typeName('', 'return')
+  sampler.act('quit')
+  t.is(quits(), 0)
+  t.regex(sampler.getState().message!, /then quitting/v)
+  await sampler.whenSaved()
+  await sampler.close()
+  t.is(quits(), 1)
+  t.is(fs.readdirSync(directory).length, 1)
+  t.is(later.length, 1)
+})
+
+test('a take opened while the last one saves keeps its own name', async (t) => {
+  const later: Array<() => void> = []
+  const { sampler, directory } = makeSampler({
+    defer(run) {
+      later.push(run)
+    },
+  })
+  sampler.setTake(take())
+  sampler.act('detect')
+  sampler.act('save')
+  sampler.typeName('', 'return')
+  later[0]!()
+  sampler.setTake(take(), 'other')
+  await sampler.whenSaved()
+  t.is(sampler.getState().name, 'other')
+  t.regex(sampler.getState().message!, /^Saved 3 slices/v)
   t.is(fs.readdirSync(directory).length, 1)
 })
 
