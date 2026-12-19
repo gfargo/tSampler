@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.11.0](https://github.com/gfargo/tSampler/compare/v0.10.0...v0.11.0) (2026-12-19)
+
+
+### 🌟 New Features
+
+* move to tSoundKit 0.28 (shared help and start-up, fixes) ([#53](https://github.com/gfargo/tSampler/issues/53)) ([859f8c8](https://github.com/gfargo/tSampler/commit/859f8c8242b252d5cfec432166da604035bf3e5c))
+
 ## [0.10.0](https://github.com/gfargo/tSampler/compare/v0.9.0...v0.10.0) (2026-12-19)
 
 
