@@ -1,6 +1,6 @@
 import path from 'node:path'
-import { stripVTControlCharacters } from 'node:util'
 import test from 'ava'
+import { delay, plain, temporaryFolder } from '@gfargo/tsoundkit/testing'
 import { render } from 'ink-testing-library'
 import React from 'react'
 import { fitHeader, type HeaderPart } from '@gfargo/tsoundkit/header'
@@ -15,17 +15,8 @@ import App, {
   stopHint,
 } from '../ui/app.js'
 import { PLAYHEAD, waveformRows, type Segment } from '../ui/waveform.js'
-import {
-  delay,
-  FakePlayer,
-  FakeRecorder,
-  hits,
-  makeSampler,
-  RATE,
-  temporaryDirectory,
-} from './helpers.js'
+import { FakePlayer, FakeRecorder, hits, makeSampler, RATE } from './helpers.js'
 
-const strip = (text = '') => stripVTControlCharacters(text)
 const text = (segments: readonly Segment[]) =>
   segments.map((segment) => segment.text).join('')
 const cells = (segments: readonly Segment[]) =>
@@ -120,12 +111,12 @@ test('the status line says where playback is', async (t) => {
   })
   sampler.setTake({ data: hits([0.5, 1, 1.5]), sampleRate: RATE }, 'loop')
   await delay(20)
-  t.notRegex(strip(lastFrame()), /▶/v)
+  t.notRegex(plain(lastFrame()), /▶/v)
   stdin.write('p')
   player.current = { label: 'take', frame: RATE }
   sampler.tick()
   await delay(20)
-  const frame = strip(lastFrame())
+  const frame = plain(lastFrame())
   t.regex(frame, /Slice 1 of 1 · ▶ 1\.00 s/v)
   t.regex(frame, new RegExp(PLAYHEAD, 'v'))
   unmount()
@@ -136,27 +127,27 @@ test('a take in one slice says how to cut it', async (t) => {
   sampler.setTake({ data: hits([0.5, 1, 1.5]), sampleRate: RATE }, 'loop')
   await delay(20)
   t.regex(
-    strip(lastFrame()),
+    plain(lastFrame()),
     /Press T to cut at every hit, E for equal slices, M to cut here/v
   )
   // The footer doesn't name the cut keys again under it.
-  const footer = strip(lastFrame()).split('\n').at(-1)!
+  const footer = plain(lastFrame()).split('\n').at(-1)!
   t.notRegex(footer, /M cut|T hits|E even/v)
   t.regex(footer, /Space play/v)
   stdin.write('t')
   await delay(20)
-  t.notRegex(strip(lastFrame()), /Press T/v)
+  t.notRegex(plain(lastFrame()), /Press T/v)
   // Once the hits' message goes, cut takes say nothing more.
   stdin.write('\u{1B}[C')
   await delay(20)
-  t.notRegex(strip(lastFrame()), /Press T|cuts at/v)
+  t.notRegex(plain(lastFrame()), /Press T|cuts at/v)
   stdin.write('\\')
   await delay(20)
   stdin.write('\\')
   await delay(200)
   stdin.write('\u{1B}[C')
   await delay(20)
-  t.regex(strip(lastFrame()), /Press T to cut/v)
+  t.regex(plain(lastFrame()), /Press T to cut/v)
   unmount()
 })
 
@@ -166,7 +157,7 @@ test('the help covers the hint to cut', async (t) => {
   await delay(20)
   stdin.write('?')
   await delay(20)
-  t.notRegex(strip(lastFrame()), /Press T/v)
+  t.notRegex(plain(lastFrame()), /Press T/v)
   unmount()
 })
 
@@ -229,7 +220,7 @@ test('a narrow header is never cut mid-word', async (t) => {
   await delay(20)
   stdin.write('k')
   await delay(20)
-  const header = strip(lastFrame()).split('\n', 1)[0]!
+  const header = plain(lastFrame()).split('\n', 1)[0]!
   t.regex(header, /Chop {2}drum-loop {2}instrument {2}\(not saved\)/v)
   t.notRegex(header, /sound/v)
   unmount()
@@ -251,7 +242,7 @@ test('the Record footer offers Tab only with a take, and L only with sets', (t) 
 test('a first start says what to press, with no keys that do nothing', async (t) => {
   const { lastFrame, unmount } = renderApp({ columns: 50, rows: 16 })
   await delay(20)
-  const frame = strip(lastFrame())
+  const frame = plain(lastFrame())
   t.regex(frame, /Press Enter to record, and again to stop\./v)
   t.regex(frame, /Or open a WAV file: tsampler loop\.wav/v)
   t.regex(frame, /Enter record {2}\? help {2}Ctrl\+C quit/v)
@@ -285,7 +276,7 @@ test('a silent take shows its advice in full, wrapped, at 80 and 50 columns', as
     stdin.write('\r')
     // eslint-disable-next-line no-await-in-loop -- one size at a time
     await delay(50)
-    const frame = strip(lastFrame())
+    const frame = plain(lastFrame())
     t.is(sampler.getState().screen, 'record')
     t.regex(frame, /! The take is silent/v)
     // Nothing is cut short: the whole remedy is there, over a few lines.
@@ -300,7 +291,7 @@ test('a silent take shows its advice in full, wrapped, at 80 and 50 columns', as
 })
 
 test('set names in wide letters line up with the rest', async (t) => {
-  const directory = temporaryDirectory()
+  const directory = temporaryFolder('tsampler-')
   for (const name of ['東京ドラム', 'kick']) {
     saveSliceSet(
       name,
@@ -316,7 +307,7 @@ test('set names in wide letters line up with the rest', async (t) => {
 
   const { lastFrame, unmount } = renderApp(undefined, { directory })
   await delay(20)
-  const lines = strip(lastFrame())
+  const lines = plain(lastFrame())
     .split('\n')
     .filter((line) => line.includes(' slices'))
   t.is(lines.length, 2)
@@ -328,7 +319,7 @@ test('set names in wide letters line up with the rest', async (t) => {
 
 test('the save folder is shortened to fit, home as ~', async (t) => {
   const directory = path.join(
-    temporaryDirectory(),
+    temporaryFolder('tsampler-'),
     'a-very-long-folder-name-that-goes-on',
     'and-on-and-on',
     'slices'
@@ -338,7 +329,7 @@ test('the save folder is shortened to fit, home as ~', async (t) => {
     { directory }
   )
   await delay(20)
-  const line = strip(lastFrame())
+  const line = plain(lastFrame())
     .split('\n')
     .find((each) => each.includes('None yet'))!
   t.true(line.includes('…'))
@@ -356,12 +347,12 @@ test('the status line says the sensitivity only once T has cut, and never for an
   await delay(20)
   stdin.write('e')
   await delay(20)
-  t.notRegex(strip(lastFrame()), /sensitivity|hits \d/v)
+  t.notRegex(plain(lastFrame()), /sensitivity|hits \d/v)
   stdin.write('t')
   await delay(20)
-  t.regex(strip(lastFrame()), /sensitivity 50%/v)
+  t.regex(plain(lastFrame()), /sensitivity 50%/v)
   stdin.write('k')
   await delay(20)
-  t.notRegex(strip(lastFrame()), /sensitivity/v)
+  t.notRegex(plain(lastFrame()), /sensitivity/v)
   unmount()
 })

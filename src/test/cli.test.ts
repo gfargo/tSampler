@@ -3,8 +3,8 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import test from 'ava'
 import { saveSliceSet } from '@gfargo/tsoundkit/slices'
-import { runCli } from '@gfargo/tsoundkit/testing'
-import { hits, RATE, temporaryDirectory } from './helpers.js'
+import { runCli, temporaryFolder } from '@gfargo/tsoundkit/testing'
+import { hits, RATE } from './helpers.js'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const bin = path.join(here, '..', 'bin.js')
@@ -47,7 +47,7 @@ test('--theme takes auto, dark or light', (t) => {
 })
 
 test('list prints the saved sets, in a script too', (t) => {
-  const directory = temporaryDirectory()
+  const directory = temporaryFolder('tsampler-')
   t.regex(run(bin, ['list', '--folder', directory]).stdout, /No saved sets/v)
   saveSliceSet(
     'Kick and snare',
@@ -129,7 +129,7 @@ test('an empty --stream counts as not given, where it used to be refused', (t) =
 })
 
 test('no player starts when the file is missing or there is no terminal', (t) => {
-  const marker = path.join(temporaryDirectory(), 'started')
+  const marker = path.join(temporaryFolder('tsampler-'), 'started')
   const stream = `node -e "require('fs').writeFileSync(process.argv[1],'x')" ${marker}`
   let result = run(cli, ['--stream', stream, path.join(here, 'nope.wav')])
   t.is(result.status, 1)

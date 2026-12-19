@@ -1,6 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import test from 'ava'
+import { delay, peakOf } from '@gfargo/tsoundkit/testing'
 import { loadSliceSet, readSliceManifest } from '@gfargo/tsoundkit/slices'
 import { decodeWav } from '@gfargo/tsoundkit/wav'
 import {
@@ -18,7 +19,7 @@ import {
   type Action,
 } from '../sampler.js'
 import { openOutput, playsSound, soundLabel } from '../audio/output.js'
-import { delay, FakeRecorder, hits, makeSampler, RATE } from './helpers.js'
+import { FakeRecorder, hits, makeSampler, RATE } from './helpers.js'
 
 /**
 Every key that works on a take, except saving and the ones that leave it.
@@ -412,15 +413,6 @@ const softAndLoud = () => {
     data: soft.map((value, index) => value + loud[index]!),
     sampleRate: RATE,
   }
-}
-
-const peakOf = (sound: Float32Array) => {
-  let peak = 0
-  for (const value of sound) {
-    peak = Math.max(peak, Math.abs(value))
-  }
-
-  return peak
 }
 
 test('Shift+N evens out the slices’ levels, and again puts them back', (t) => {

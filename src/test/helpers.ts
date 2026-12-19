@@ -1,6 +1,4 @@
-import fs from 'node:fs'
-import os from 'node:os'
-import path from 'node:path'
+import { temporaryFolder } from '@gfargo/tsoundkit/testing'
 import type {
   RecordingEnd,
   Recording,
@@ -150,9 +148,6 @@ export class FakeRecorder {
   }
 }
 
-export const temporaryDirectory = () =>
-  fs.mkdtempSync(path.join(os.tmpdir(), 'tsampler-'))
-
 /**
 Press-again questions for tests: each press comes a second after the last,
 so two presses in a row are two presses and not auto-repeat, and the short
@@ -184,7 +179,7 @@ export const makeSampler = (
 ) => {
   const player = new FakePlayer()
   const recorder = options.recorder ?? new FakeRecorder(hits([0.5, 1, 1.5]))
-  const directory = options.directory ?? temporaryDirectory()
+  const directory = options.directory ?? temporaryFolder('tsampler-')
   let quits = 0
   const sampler = new Sampler({
     player,
@@ -203,8 +198,3 @@ export const makeSampler = (
   sampler.setColumns(80)
   return { sampler, player, recorder, directory, quits: () => quits }
 }
-
-export const delay = async (ms = 0) =>
-  new Promise((resolve) => {
-    setTimeout(resolve, ms)
-  })

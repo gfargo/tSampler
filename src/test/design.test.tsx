@@ -1,5 +1,5 @@
-import { stripVTControlCharacters } from 'node:util'
 import test from 'ava'
+import { delay, plain } from '@gfargo/tsoundkit/testing'
 import { render } from 'ink-testing-library'
 import React from 'react'
 import { addLevel, LEVEL_STEP } from '../sampler.js'
@@ -19,9 +19,8 @@ import {
   waveformRows,
   type Segment,
 } from '../ui/waveform.js'
-import { delay, FakePlayer, hits, makeSampler, RATE } from './helpers.js'
+import { FakePlayer, hits, makeSampler, RATE } from './helpers.js'
 
-const strip = (text = '') => stripVTControlCharacters(text)
 const text = (segments: readonly Segment[]) =>
   segments.map((segment) => segment.text).join('')
 const cells = (segments: readonly Segment[]) =>
@@ -234,7 +233,7 @@ test('the wave fills the window down to the status line', async (t) => {
   const { sampler, lastFrame, unmount } = renderApp()
   sampler.setTake({ data: hits([0.5, 1, 1.5]), sampleRate: RATE }, 'loop')
   await delay(20)
-  const lines = strip(lastFrame()).split('\n')
+  const lines = plain(lastFrame()).split('\n')
   t.is(lines.length, 24)
   // Header, numbers, the wave, the ruler, the status, message and footer.
   t.regex(lines[20]!, /0\.00 s/v)
@@ -252,7 +251,7 @@ test('a narrow window keeps the status and footer whole', async (t) => {
   await delay(20)
   stdin.write('t')
   await delay(20)
-  const frame = strip(lastFrame())
+  const frame = plain(lastFrame())
   t.regex(frame, /Slice 1 of 3 · 0\.\d\d–1\.\d\d s/v)
   t.regex(frame, /\? help/v)
   t.notRegex(frame.split('\n').slice(-4).join('\n'), /…/v)
@@ -283,7 +282,7 @@ test('while recording, the levels so far are drawn and Enter stops', async (t) =
   recorder.callbacks!.onLevel(0.9, 1)
   sampler.tick()
   await delay(20)
-  const frame = strip(lastFrame())
+  const frame = plain(lastFrame())
   t.regex(frame, /█{5}/v)
   t.regex(frame, /-48 +-24 +-12 +-6 +0/v)
   t.regex(frame, /Enter stop {2}\? help/v)
@@ -301,7 +300,7 @@ test('a recording of exact silence says nothing is coming in, in what fits', asy
   recorder.callbacks!.onLevel(0, 2.5)
   sampler.tick()
   await delay(20)
-  const frame = strip(lastFrame())
+  const frame = plain(lastFrame())
   t.regex(frame, /! Nothing is coming in: allow your terminal to use the mic/v)
   t.notRegex(frame, /Loudest so far/v)
   unmount()
@@ -327,6 +326,6 @@ test('the playing slice shows ▶ over the wave', async (t) => {
   stdin.write('2')
   sampler.tick()
   await delay(20)
-  t.regex(strip(lastFrame()), /▼1.+▶2.+▼3/v)
+  t.regex(plain(lastFrame()), /▼1.+▶2.+▼3/v)
   unmount()
 })
