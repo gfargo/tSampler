@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.9.0](https://github.com/gfargo/tSampler/compare/v0.8.0...v0.9.0) (2026-12-19)
+
+
+### 🌟 New Features
+
+* move to tSoundKit 0.25 key fixes (too-small key map, runCli, plain-word key clashes) ([#49](https://github.com/gfargo/tSampler/issues/49)) ([8f52efa](https://github.com/gfargo/tSampler/commit/8f52efa0995b1fed0eae8a7e8b066330441f23e3))
+
 ## [0.8.0](https://github.com/gfargo/tSampler/compare/v0.7.1...v0.8.0) (2026-12-19)
 
 
