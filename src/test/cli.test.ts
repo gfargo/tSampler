@@ -1,29 +1,19 @@
-import { spawnSync } from 'node:child_process'
+import fs from 'node:fs'
 import path from 'node:path'
-import process from 'node:process'
 import { fileURLToPath } from 'node:url'
 import test from 'ava'
 import { saveSliceSet } from '@gfargo/tsoundkit/slices'
+import { runCli } from '@gfargo/tsoundkit/testing'
 import { hits, RATE, temporaryDirectory } from './helpers.js'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const bin = path.join(here, '..', 'bin.js')
 const cli = path.join(here, '..', 'cli.js')
 
-// A config folder of its own, so the user's settings file plays no part.
-const config = temporaryDirectory()
-
-const run = (file: string, words: string[]) =>
-  spawnSync(process.execPath, [file, ...words], {
-    encoding: 'utf8',
-    env: {
-      ...process.env,
-      ...Object.fromEntries([
-        ['NO_COLOR', '1'],
-        ['TSOUNDKIT_CONFIG_DIR', config],
-      ]),
-    },
-  })
+const run = (file: string, words: string[]) => {
+  const { code, stdout, stderr } = runCli(file, words)
+  return { status: code, stdout, stderr }
+}
 
 test('without a terminal, the app says so and stops', (t) => {
   const result = run(bin, [])
@@ -127,4 +117,16 @@ test('--help works anywhere on the line', (t) => {
   const result = run(bin, ['list', '--help'])
   t.is(result.status, 0)
   t.regex(result.stdout, /Keys: cut/v)
+})
+
+test('no player starts when the file is missing or there is no terminal', (t) => {
+  const marker = path.join(temporaryDirectory(), 'started')
+  const stream = `node -e "require('fs').writeFileSync(process.argv[1],'x')" ${marker}`
+  let result = run(cli, ['--stream', stream, path.join(here, 'nope.wav')])
+  t.is(result.status, 1)
+  t.regex(result.stderr, /Can't open .+nope\.wav/v)
+  result = run(cli, ['--stream', stream])
+  t.is(result.status, 1)
+  t.regex(result.stderr, /needs an interactive terminal/v)
+  t.false(fs.existsSync(marker))
 })
