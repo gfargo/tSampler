@@ -1,21 +1,7 @@
 #!/usr/bin/env node
-import process from 'node:process'
-import { launchProblem } from '@gfargo/tsoundkit/launch'
-import { LAUNCH } from './flags.js'
+import { runBin } from '@gfargo/tsoundkit/cli'
 
-// React runs in production mode unless asked otherwise. Tests import the app
-// directly and keep development mode.
-process.env['NODE_ENV'] ??= 'production'
-
-const problem = launchProblem({
-  ...LAUNCH,
-  words: process.argv.slice(2),
-  stdinIsTerminal: process.stdin.isTTY === true,
-  stdoutIsTerminal: process.stdout.isTTY === true,
-})
-if (problem === undefined) {
-  await import('./cli.js')
-} else {
-  console.error(problem)
-  process.exitCode = 1
-}
+// The command line reads and checks its flags, then whether it has the
+// terminal it needs (see cli.tsx), so a mistyped flag in a script is named
+// as such.
+await runBin(async () => import('./cli.js'))

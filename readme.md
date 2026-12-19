@@ -152,6 +152,8 @@ tsampler --record-command "arecord -D hw:1 -t raw -f S16_LE -r {rate} -c {channe
 tsampler --stream "pacat --raw --format=s16le --rate={rate} --channels={channels}"
 ```
 
+A flag tSampler doesn't have, or a flag given twice, stops it with one line saying which, and exit code 2 (a value out of range, such as `--rate 12`, exits with 1); `--help` anywhere on the line prints the help.
+
 With `--theme auto` tSampler asks the terminal for its background colour as it starts (or reads `COLORFGBG`) and picks the dark or light colours to match; `NO_COLOR` turns colour off.
 
 ### Settings

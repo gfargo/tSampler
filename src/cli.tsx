@@ -27,10 +27,11 @@ import {
   SLICES_DIR_VARIABLE,
   slicesDirectory,
 } from '@gfargo/tsoundkit/slices'
+import { checkTerminal, readFlags } from '@gfargo/tsoundkit/cli'
 import meow from 'meow'
 import React from 'react'
 import { APP_NAME, openOutput, playsSound } from './audio/output.js'
-import { FLAGS } from './flags.js'
+import { FLAGS, LAUNCH } from './flags.js'
 import { Sampler } from './sampler.js'
 import App from './ui/app.js'
 import { defaultSettingsPath, readSettings, startOptions } from './settings.js'
@@ -47,8 +48,10 @@ const recorderNames = [
 ]
 
 /* eslint-disable unicorn/no-incorrect-template-string-interpolation -- the help shows literal {rate} placeholders */
-const cli = meow(
-  `
+const cli = readFlags(
+  () =>
+    meow(
+      `
   Usage
     $ tsampler                Record from the mic and cut the take into slices
     $ tsampler <file.wav>     Cut up a WAV file
@@ -94,10 +97,12 @@ ${helpSections()
   )
   .join('\n')}
 `,
-  {
-    importMeta: import.meta,
-    flags: FLAGS,
-  }
+      {
+        importMeta: import.meta,
+        flags: FLAGS,
+      }
+    ),
+  LAUNCH
 )
 /* eslint-enable unicorn/no-incorrect-template-string-interpolation -- end of help text */
 
@@ -281,6 +286,11 @@ if (opening !== undefined) {
     }
   }
 }
+
+// Checked after the flags and the file to open, so a mistyped flag or a file
+// that can't be opened in a script is named as such rather than as a missing
+// terminal.
+checkTerminal(LAUNCH)
 
 // The colours for the terminal's background, asked before Ink starts so the
 // answer doesn't land in the keys.

@@ -109,3 +109,22 @@ test('an unknown recorder is refused', (t) => {
   t.is(result.status, 1)
   t.regex(result.stderr, /tape isn't a recorder tSampler knows/v)
 })
+
+test('a flag given twice is refused in one line, with exit 2', (t) => {
+  const result = run(bin, ['-i', 'sox', '-i', 'arecord'])
+  t.is(result.status, 2)
+  t.is(result.stderr.trim(), '--input can be given only once')
+  t.is(result.stdout, '')
+})
+
+test('an unknown flag is refused, before the terminal is asked for', (t) => {
+  const result = run(bin, ['--tmepo', '120'])
+  t.is(result.status, 2)
+  t.is(result.stderr.trim(), 'Unknown flag --tmepo. Run tsampler --help')
+})
+
+test('--help works anywhere on the line', (t) => {
+  const result = run(bin, ['list', '--help'])
+  t.is(result.status, 0)
+  t.regex(result.stdout, /Keys: cut/v)
+})
