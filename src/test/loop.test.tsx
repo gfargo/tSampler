@@ -12,7 +12,7 @@ import {
 import { SlicePlayer } from '../audio/player.js'
 import { findLoop, loopIn, MIN_LOOP_SECONDS, withLoop } from '../loop.js'
 import App, { footerKind, footerText } from '../ui/app.js'
-import { actionFor, HELP_SECTIONS } from '../ui/keys.js'
+import { actionFor, helpSections } from '../ui/keys.js'
 import { sliceNumberRow, waveformRows, type Segment } from '../ui/waveform.js'
 import { delay, hits, makeSampler, RATE } from './helpers.js'
 
@@ -396,7 +396,7 @@ test('{ and } are Shift+[ and Shift+], beside [ and ] for the markers', (t) => {
   t.is(actionFor(']', key(false), 'chop'), 'nextMarker')
   t.is(actionFor('f', key(false), 'chop'), 'findLoop')
   t.is(actionFor('h', key(false), 'chop'), 'hold')
-  const section = HELP_SECTIONS.find(([title]) => title.startsWith('Loops'))!
+  const section = helpSections().find(([title]) => title.startsWith('Loops'))!
   t.deepEqual(
     section[1].map(([keys]) => keys),
     ['{ }', 'F', 'H']

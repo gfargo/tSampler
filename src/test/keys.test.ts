@@ -5,7 +5,7 @@ import {
   unexpectedKeyDifferences,
   type ActionKeys,
 } from '@gfargo/tsoundkit/keymap'
-import { actionFor, HELP_SECTIONS, OWN, SHARED, SLICES } from '../ui/keys.js'
+import { actionFor, helpSections, OWN, SHARED, SLICES } from '../ui/keys.js'
 
 const key = (change: Partial<Key> = {}): Key => ({
   upArrow: false,
@@ -95,7 +95,7 @@ test('/ opens the help beside ?, as in tPiano, tDrums, tBass and tSynth', (t) =>
 })
 
 test('the help names / beside ?', (t) => {
-  const section = HELP_SECTIONS.find(([title]) => title === 'App')
+  const section = helpSections().find(([title]) => title === 'App')
   t.truthy(section)
   t.deepEqual(section![1][0], ['?, /', 'Show or hide the help'])
 })
@@ -107,7 +107,7 @@ test('` loads a saved set beside L, on every screen', (t) => {
   }
 
   t.is(actionFor('`', key({ eventType: 'release' }), 'chop'), undefined)
-  const files = HELP_SECTIONS.find(([title]) => title === 'Files')!
+  const files = helpSections().find(([title]) => title === 'Files')!
   t.deepEqual(files[1][1], ['L or `', 'Load a saved set'])
 })
 
@@ -160,7 +160,7 @@ test('the slice keys play slices 1 to 10, and not with Shift or Ctrl', (t) => {
 })
 
 test('the help names every key with a label', (t) => {
-  for (const [, rows] of HELP_SECTIONS) {
+  for (const [, rows] of helpSections()) {
     for (const [keys, label] of rows) {
       t.not(keys, '')
       t.not(label, '')
@@ -169,7 +169,7 @@ test('the help names every key with a label', (t) => {
 })
 
 test('the help has the keys for hits and instruments', (t) => {
-  const section = HELP_SECTIONS.find(
+  const section = helpSections().find(
     ([title]) => title === 'Hits or instrument'
   )
   t.truthy(section)
@@ -180,7 +180,7 @@ test('the help has the keys for hits and instruments', (t) => {
 })
 
 test('the help names Ctrl+Y under Backspace', (t) => {
-  const section = HELP_SECTIONS.find(([title]) => title === 'Cut')
+  const section = helpSections().find(([title]) => title === 'Cut')
   t.truthy(section)
   const rows = section![1]
   const backspace = rows.findIndex(([keys]) => keys === 'Backspace')

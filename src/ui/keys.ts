@@ -1,6 +1,8 @@
 import type { Key } from 'ink'
 import {
   actionFor as sharedActionFor,
+  actionKeyLabel,
+  applyKeysSetting,
   formatBinding,
   keyMap,
   matchesBinding,
@@ -240,18 +242,48 @@ export const actionFor = (
   return undefined
 }
 
+/**
+TSampler's own keys and slice keys, as the shared key check and the `keys`
+setting see them, so no shared action is moved onto one of them.
+*/
+export const APP_KEYS: Readonly<Record<string, ActionKeys>> = {
+  ...Object.fromEntries(
+    OWN.map((each) => [
+      each.action,
+      { keys: each.keys, label: each.label === '' ? each.action : each.label },
+    ])
+  ),
+  // Home and End can't be bound at all (see parseKey).
+  slices: SLICES,
+}
+
+/**
+Move the shared actions to the keys the `keys` setting names, in place, so
+the matching, the help and the footers follow. Returns the problems, one
+line each, to show on start-up; an action that can't move keeps its keys.
+*/
+export const applyKeys = (
+  keys: Readonly<Record<string, unknown>> | undefined,
+  source: string
+): string[] =>
+  applyKeysSetting(SHARED, keys, { own: APP_KEYS, app: 'tSampler', source })
+
+/**
+How a footer or a message names a shared action's key: its first key, as
+the user bound it, such as `Enter`.
+*/
+export const keyLabel = (action: SharedAction): string =>
+  actionKeyLabel(SHARED, action, { first: true })
+
 const keysOf = (action: Action): string => {
   const own = OWN.find((each) => each.action === action)
   return own ? own.keys.map((binding) => formatBinding(binding)).join(', ') : ''
 }
 
-const shared = (action: SharedAction): readonly [string, string] => {
-  const keys = SHARED[action]!
-  return [
-    keys.keys.map((binding) => formatBinding(binding)).join(', '),
-    keys.label,
-  ]
-}
+const shared = (action: SharedAction): readonly [string, string] => [
+  actionKeyLabel(SHARED, action),
+  SHARED[action]!.label,
+]
 
 const own = (action: Action): readonly [string, string] => [
   keysOf(action),
@@ -259,11 +291,12 @@ const own = (action: Action): readonly [string, string] => [
 ]
 
 /**
-Every key, grouped, for the help screen and `--help`.
+Every key, grouped, for the help screen and `--help`. A function, so it
+names the keys the `keys` setting moved.
 */
-export const HELP_SECTIONS: ReadonlyArray<
+export const helpSections = (): ReadonlyArray<
   readonly [string, ReadonlyArray<readonly [string, string]>]
-> = [
+> => [
   [
     'Record and play',
     [
@@ -318,6 +351,13 @@ export const HELP_SECTIONS: ReadonlyArray<
       own('hold'),
     ],
   ],
-  ['Files', [own('save'), ['L or `', 'Load a saved set'], own('switchScreen')]],
+  [
+    'Files',
+    [
+      own('save'),
+      [`L or ${actionKeyLabel(SHARED, 'sampleSets')}`, 'Load a saved set'],
+      own('switchScreen'),
+    ],
+  ],
   ['App', [shared('help'), shared('suspend'), shared('quit')]],
 ]

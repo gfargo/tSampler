@@ -12,7 +12,8 @@ export const FLAGS = {
   max: { type: 'number' },
   folder: { type: 'string' },
   fx: { type: 'boolean', default: true },
-  theme: { type: 'string', default: 'auto' },
+  // No default, so the settings file's theme counts when it isn't typed.
+  theme: { type: 'string' },
 } as const
 
 /**

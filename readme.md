@@ -154,6 +154,56 @@ tsampler --stream "pacat --raw --format=s16le --rate={rate} --channels={channels
 
 With `--theme auto` tSampler asks the terminal for its background colour as it starts (or reads `COLORFGBG`) and picks the dark or light colours to match; `NO_COLOR` turns colour off.
 
+### Settings
+
+To skip typing the same flags every time, put them in `settings.json`:
+
+| Platform | File                                                   |
+| -------- | ------------------------------------------------------ |
+| Linux    | `~/.config/tsampler/settings.json`                     |
+| macOS    | `~/Library/Application Support/tsampler/settings.json` |
+| Windows  | `%APPDATA%\tsampler\settings.json`                     |
+
+If `XDG_CONFIG_HOME` is set, the folder is `$XDG_CONFIG_HOME/tsampler` on any platform, and `TSOUNDKIT_CONFIG_DIR` (an absolute path) moves it to `$TSOUNDKIT_CONFIG_DIR/tsampler`. `tsampler --help` names the file it reads.
+
+```json
+{
+  "output": "sox",
+  "latency": 0.062,
+  "playerBuffer": 2,
+  "theme": "light",
+  "keys": { "record": "r" }
+}
+```
+
+| Key            | Same as     | Value                                                                                                                                                                                 |
+| -------------- | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `output`       | `--output`  | A player name, or `none`                                                                                                                                                              |
+| `stream`       | `--stream`  | A command that plays raw audio from stdin                                                                                                                                             |
+| `latency`      | `--latency` | Output latency in seconds, 0 to 2                                                                                                                                                     |
+| `playerBuffer` |             | Makes the sound player's buffer bigger, 1 to 4 times (1 unless set): `2` doubles it, and the delay it adds, for fewer dropouts on a slow or busy machine; ffplay has no buffer to set |
+| `keys`         |             | Your own keys for the shared actions, such as `{"record": "r"}` (see [Moving the keys](#moving-the-keys))                                                                             |
+| `theme`        | `--theme`   | `auto` (the default) asks the terminal, `dark` or `light` picks the colours                                                                                                           |
+
+Every key is optional, and a flag typed on the command line wins over the file. `--output` or `--stream` on the command line sets the sound whole, so the file's `output` and `stream` are both left out. tDrums, tPiano, tBand, tBass, tSynth and tFx read the same `output`, `stream`, `latency`, `playerBuffer` and `keys` settings from their own folders. tSampler plays only through a stream, so `player`, which the others use to play a file, has no effect here. If a value isn't right, or the file can't be read, tSampler says so when it starts (`Esc` puts each line away, and the help lists them again) and uses its default for that one.
+
+#### Moving the keys
+
+`keys` moves the keys that tSampler shares with tPiano, tDrums, tBand, tBass and tSynth. Each action takes one key or a list of keys:
+
+```json
+{ "keys": { "record": "r", "playStop": ["Space", "g"], "help": "Shift+H" } }
+```
+
+The actions tSampler has are `record` (`Enter`), `playStop` (`Space`), `takeBackNote` (`Backspace`), `bringBack` (`Ctrl+Y`), `clear` (`\`), `sampleSets` (`` ` ``, as well as `L`), `help` (`?` and `/`) and `silence` (`Esc`). A key is a letter, digit or symbol, or `Enter`, `Space`, `Esc`, `Tab`, `Backspace`, `Delete` or an arrow, with `Ctrl+`, `Alt+` or `Shift+` in front if you like. What can't be bound:
+
+- `quit` and `suspend` stay on `Ctrl+C` and `Ctrl+Z`, and no other action can take those keys.
+- F1 to F12, Home, End, Insert, Page Up and Page Down. A terminal can't tell the first four apart, and the last two turn the help's pages.
+- A key tSampler already uses: the slice keys `1` to `0`, its letters (`P`, `M`, `X`, `T`, `E`, `I`, `O`, `Z`, `N`, `K`, `F`, `H`, `S` and `L`, with or without Shift), `[` `]` `{` `}` `-` `=` `,` `.`, the arrows, `Tab`, or another shared action's key. tSampler says which, when it starts, and the action keeps its own key.
+- Actions tSampler doesn't have (`takeBackLayer`, `tempoDown`, `tempoUp`, `tapTempo`, `click`, `quantize`, `snapLoop`, `exportMidi`) and names that aren't actions.
+
+The footer, the help and the messages show the keys as you set them; `tsampler --help` lists the defaults. In the name prompt after `S`, `Enter` and `Esc` keep their usual meaning, and in the Load list `Enter` still opens the set.
+
 ## Recording tools
 
 tSampler records through a program on your `PATH` and tries them in this order:

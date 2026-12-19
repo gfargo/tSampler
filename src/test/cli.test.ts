@@ -10,10 +10,19 @@ const here = path.dirname(fileURLToPath(import.meta.url))
 const bin = path.join(here, '..', 'bin.js')
 const cli = path.join(here, '..', 'cli.js')
 
+// A config folder of its own, so the user's settings file plays no part.
+const config = temporaryDirectory()
+
 const run = (file: string, words: string[]) =>
   spawnSync(process.execPath, [file, ...words], {
     encoding: 'utf8',
-    env: { ...process.env, ...Object.fromEntries([['NO_COLOR', '1']]) },
+    env: {
+      ...process.env,
+      ...Object.fromEntries([
+        ['NO_COLOR', '1'],
+        ['TSOUNDKIT_CONFIG_DIR', config],
+      ]),
+    },
   })
 
 test('without a terminal, the app says so and stops', (t) => {
@@ -37,6 +46,7 @@ test('--help lists the keys without a terminal', (t) => {
   )
   t.regex(result.stdout, /L or ` +Load a saved set/v)
   t.regex(result.stdout, /Keys: app\n {4}\?, \/ +Show or hide the help/v)
+  t.regex(result.stdout, /can be kept in\n {4}.+tsampler.settings\.json/v)
 })
 
 test('--theme takes auto, dark or light', (t) => {

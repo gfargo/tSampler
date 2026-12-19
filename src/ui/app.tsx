@@ -56,7 +56,7 @@ import {
   type Sampler,
   type SamplerState,
 } from '../sampler.js'
-import { actionFor, HELP_SECTIONS } from './keys.js'
+import { actionFor, helpSections, keyLabel, SHARED } from './keys.js'
 import {
   levelRows,
   Line,
@@ -319,8 +319,9 @@ function RecordScreen({
   return (
     <Box flexDirection="column" marginTop={1}>
       <Text wrap="truncate">
-        Press <Text bold>Enter</Text>
-        {width >= 'Press'.length + RECORD_HINT.length + 5
+        Press <Text bold>{keyLabel('record')}</Text>
+        {width >=
+        'Press'.length + RECORD_HINT.length + keyLabel('record').length
           ? RECORD_HINT
           : ' to record, and again to stop.'}
       </Text>
@@ -592,7 +593,7 @@ export const fitting = (
   choices?.find((choice) => cellWidth(choice) <= width) ?? choices?.at(-1)
 
 /**
-What the Record screen says after "Press Enter".
+What the Record screen says after "Press Enter" (or the key record is on).
 */
 const RECORD_HINT = ' to record from the mic, and again to stop.'
 
@@ -764,68 +765,78 @@ when the window is narrow (higher goes first; 0 always stays).
 */
 type Hint = readonly [keys: string, label: string, drop: number]
 
-const FOOTERS = {
-  record: [
-    ['Enter', 'record', 0],
-    ['L or `', 'load', 2],
-    ['?', 'help', 0],
-    ['Ctrl+C', 'quit', 1],
-  ],
-  recordTake: [
-    ['Enter', 'record', 0],
-    ['L or `', 'load', 2],
-    ['Tab', 'chop', 1],
-    ['?', 'help', 0],
-    ['Ctrl+C', 'quit', 1],
-  ],
-  recordSilent: [
-    ['Enter', 'record', 0],
-    ['Shift+Z', 'open it', 1],
-    ['?', 'help', 0],
-    ['Ctrl+C', 'quit', 2],
-  ],
-  recording: [
-    ['Enter', 'stop', 0],
-    ['?', 'help', 1],
-    ['Ctrl+C', 'quit', 2],
-  ],
-  chop: [
-    ['Space', 'play', 0],
-    ['M', 'cut', 1],
-    ['T', 'hits', 2],
-    ['E', 'even', 4],
-    ['I O', 'trim', 5],
-    ['K', 'kind', 6],
-    ['S', 'save', 1],
-    ['?', 'help', 0],
-  ],
-  chopInstrument: [
-    ['Space', 'play', 0],
-    ['H', 'hold', 2],
-    ['{ }', 'loop', 3],
-    ['F', 'find loop', 4],
-    ['↑ ↓', 'note', 5],
-    ['M', 'cut', 6],
-    ['K', 'kind', 7],
-    ['S', 'save', 1],
-    ['?', 'help', 0],
-  ],
-  open: [
-    ['↑ ↓', 'choose', 0],
-    ['Enter', 'open', 0],
-    ['Space', 'hear it', 2],
-    ['Esc', 'back', 1],
-  ],
-  naming: [
-    ['Enter', 'save', 0],
-    ['Esc', 'cancel', 0],
-    ['→', 'keep and type on', 3],
-    ['Ctrl+U', 'clear', 1],
-    ['Ctrl+W', 'word', 2],
-  ],
-} as const satisfies Record<string, readonly Hint[]>
+/**
+The footers, for each kind of screen. A function, so the shared actions'
+hints name the keys the `keys` setting moved them to.
+*/
+const footers = () => {
+  const record = keyLabel('record')
+  const playStop = keyLabel('playStop')
+  const help = keyLabel('help')
+  const load = `L or ${keyLabel('sampleSets')}`
+  return {
+    record: [
+      [record, 'record', 0],
+      [load, 'load', 2],
+      [help, 'help', 0],
+      ['Ctrl+C', 'quit', 1],
+    ],
+    recordTake: [
+      [record, 'record', 0],
+      [load, 'load', 2],
+      ['Tab', 'chop', 1],
+      [help, 'help', 0],
+      ['Ctrl+C', 'quit', 1],
+    ],
+    recordSilent: [
+      [record, 'record', 0],
+      ['Shift+Z', 'open it', 1],
+      [help, 'help', 0],
+      ['Ctrl+C', 'quit', 2],
+    ],
+    recording: [
+      [record, 'stop', 0],
+      [help, 'help', 1],
+      ['Ctrl+C', 'quit', 2],
+    ],
+    chop: [
+      [playStop, 'play', 0],
+      ['M', 'cut', 1],
+      ['T', 'hits', 2],
+      ['E', 'even', 4],
+      ['I O', 'trim', 5],
+      ['K', 'kind', 6],
+      ['S', 'save', 1],
+      [help, 'help', 0],
+    ],
+    chopInstrument: [
+      [playStop, 'play', 0],
+      ['H', 'hold', 2],
+      ['{ }', 'loop', 3],
+      ['F', 'find loop', 4],
+      ['↑ ↓', 'note', 5],
+      ['M', 'cut', 6],
+      ['K', 'kind', 7],
+      ['S', 'save', 1],
+      [help, 'help', 0],
+    ],
+    open: [
+      ['↑ ↓', 'choose', 0],
+      ['Enter', 'open', 0],
+      [playStop, 'hear it', 2],
+      [keyLabel('silence'), 'back', 1],
+    ],
+    naming: [
+      ['Enter', 'save', 0],
+      ['Esc', 'cancel', 0],
+      ['→', 'keep and type on', 3],
+      ['Ctrl+U', 'clear', 1],
+      ['Ctrl+W', 'word', 2],
+    ],
+  } as const satisfies Record<string, readonly Hint[]>
+}
 
-export type FooterKind = keyof typeof FOOTERS
+export type FooterKind = keyof ReturnType<typeof footers>
 
 /**
 Which keys the footer shows for what is on the screen.
@@ -857,15 +868,15 @@ export const footerKind = (state: SamplerState): FooterKind => {
 /**
 The footer's hints that fit in `width`, leaving out the ones that go first
 rather than cutting the line off, and any keys in `hidden` that do nothing
-right now.
+right now, named by what they do (such as `load`).
 */
 export const footerText = (
   kind: FooterKind,
   width: number,
   hidden: readonly string[] = []
 ): string => {
-  let hints: readonly Hint[] = FOOTERS[kind].filter(
-    ([keys]) => !hidden.includes(keys)
+  let hints: readonly Hint[] = footers()[kind].filter(
+    ([, label]) => !hidden.includes(label)
   )
   const text = (list: readonly Hint[]) =>
     list.map(([keys, label]) => `${keys} ${label}`).join('  ')
@@ -939,7 +950,9 @@ export default function App({
   const body = rows - 3
   // The problems from start-up are listed again under the keys.
   const helpNotes = sampler.problems.recall()
-  const helpPages = layoutHelp(HELP_SECTIONS, {
+  // Made once: the keys are settled before the screen opens.
+  const sections = useMemo(() => helpSections(), [])
+  const helpPages = layoutHelp(sections, {
     width: inner,
     height: body,
     notes: helpNotes,
@@ -1033,7 +1046,7 @@ export default function App({
   if (state.showHelp) {
     main = (
       <HelpScreen
-        sections={HELP_SECTIONS}
+        sections={sections}
         width={inner}
         height={body}
         keyColor={ink('cyan')}
@@ -1123,11 +1136,11 @@ export default function App({
       {message}
       <Text dimColor wrap="truncate">
         {state.showHelp && state.saveName === undefined
-          ? helpFooterText(helpPages, inner)
+          ? helpFooterText(helpPages, inner, SHARED)
           : footerText(footerKind(state), inner, [
-              ...(state.sets.length === 0 ? ['L or `'] : []),
+              ...(state.sets.length === 0 ? ['load'] : []),
               // The line above already names the cut keys.
-              ...(showsCutHint ? ['M', 'T', 'E'] : []),
+              ...(showsCutHint ? ['cut', 'hits', 'even'] : []),
             ])}
       </Text>
     </Box>
