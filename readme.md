@@ -166,7 +166,7 @@ To skip typing the same flags every time, put them in `settings.json`:
 | macOS    | `~/Library/Application Support/tsampler/settings.json` |
 | Windows  | `%APPDATA%\tsampler\settings.json`                     |
 
-If `XDG_CONFIG_HOME` is set, the folder is `$XDG_CONFIG_HOME/tsampler` on any platform, and `TSOUNDKIT_CONFIG_DIR` (an absolute path) moves it to `$TSOUNDKIT_CONFIG_DIR/tsampler`. `tsampler --help` names the file it reads.
+If `XDG_CONFIG_HOME` is set, the folder is `$XDG_CONFIG_HOME/tsampler` on any platform, and `TSOUNDKIT_CONFIG_DIR` (an absolute path) moves it to `$TSOUNDKIT_CONFIG_DIR/tsampler`. `tsampler --help` names the file it reads and the settings it takes.
 
 ```json
 {
@@ -220,7 +220,7 @@ If none is installed, tSampler says so when it starts, and still opens WAV files
 
 ## Sound
 
-Playback streams to one player, like the other tSoundKit apps: `pacat` or `aplay` on Linux, or `play` from SoX or `ffplay` anywhere. The header names the sound only when something is wrong: "sound: no player" when none was found (with what to install, such as "Install SoX (brew install sox) or FFmpeg to hear tSampler."; you can still cut and save), "sound: failed" when players were tried and none started, or when the player you were hearing gave up later (a line says why, and sound stays off until you start tSampler again), and "sound: off" with `--output none` while tFx isn't running. An empty `--stream ""` counts as not given, so tSampler plays through its usual players instead of refusing to start. A problem found at start-up, such as no recorder or no player, stays on the message line until `Esc`, and the help lists it again under the keys.
+Playback streams to one player, like the other tSoundKit apps: `pacat` or `aplay` on Linux, or `play` from SoX or `ffplay` anywhere. The header names the sound only when something is wrong: "sound: no player" when none was found (with what to install, such as "Install SoX (brew install sox) or FFmpeg to hear tSampler."; you can still cut and save), "sound: failed" when players were tried and none started, or "sound: sox failed" (naming the player) when the player you were hearing gave up later (a line says why, and sound stays off until you start tSampler again), and "sound: off" with `--output none` while tFx isn't running. An empty `--stream ""` counts as not given, so tSampler plays through its usual players instead of refusing to start. A problem found at start-up, such as no recorder or no player, stays on the message line until `Esc`, and the help lists it again under the keys.
 
 ## Playing through tFx
 
