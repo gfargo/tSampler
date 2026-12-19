@@ -471,6 +471,44 @@ test('a start-up problem stays until Esc, and the help lists it again', async (t
   unmount()
 })
 
+test('the header says what is wrong with the sound, as the output says', (t) => {
+  const states = [
+    [{ failed: true }, /sound: failed/v],
+    [{ player: 'sox', failed: true }, /sound: failed/v],
+    [{ noPlayer: true }, /sound: no player/v],
+    [{ off: true }, /sound: off/v],
+  ] as const
+  for (const [sound, expected] of states) {
+    const made = makeSampler()
+    const { lastFrame, unmount } = render(
+      <App
+        soundOn
+        output={{ sound }}
+        sampler={made.sampler}
+        directory={made.directory}
+        size={{ columns: 80, rows: 24 }}
+      />
+    )
+    const header = strip(lastFrame()).split('\n', 1)[0]!
+    t.regex(header, expected)
+    unmount()
+  }
+
+  // A player that plays says nothing.
+  const made = makeSampler()
+  const { lastFrame, unmount } = render(
+    <App
+      soundOn
+      output={{ sound: { player: 'sox' } }}
+      sampler={made.sampler}
+      directory={made.directory}
+      size={{ columns: 80, rows: 24 }}
+    />
+  )
+  t.notRegex(strip(lastFrame()).split('\n', 1)[0]!, /sound:/v)
+  unmount()
+})
+
 test('the header says → tFx only while tFx plays the sound', async (t) => {
   const made = makeSampler()
   let listener: ((state: HubState | undefined) => void) | undefined

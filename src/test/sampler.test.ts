@@ -1367,7 +1367,7 @@ test('keys on a very short take do nothing harmful', (t) => {
 test('--output none with fx plays the slice through the stream to tFx', async (t) => {
   const { output } = await openOutput({ prefer: 'none' })
   t.true(playsSound(output))
-  t.is(soundLabel(output), 'none → tFx')
+  t.is(soundLabel(output), 'off → tFx')
   // The stream pulls the player through the FxSend; watch what it renders.
   const { player } = output
   const render = player.render.bind(player)
@@ -1393,7 +1393,7 @@ test('--output none with fx plays the slice through the stream to tFx', async (t
 test('--output none --no-fx stays off', async (t) => {
   const { output } = await openOutput({ prefer: 'none', fx: false })
   t.false(playsSound(output))
-  t.is(soundLabel(output), 'none')
+  t.is(soundLabel(output), 'off')
   const { sampler } = makeSampler({
     player: output.player,
     soundOn: playsSound(output),

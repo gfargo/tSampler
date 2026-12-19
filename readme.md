@@ -220,7 +220,7 @@ If none is installed, tSampler says so when it starts, and still opens WAV files
 
 ## Sound
 
-Playback streams to one player, like the other tSoundKit apps: `pacat` or `aplay` on Linux, or `play` from SoX or `ffplay` anywhere. The header names the sound only when something is wrong: "sound: no player" when none was found (you can still cut and save), and "sound: off" with `--output none` while tFx isn't running. A problem found at start-up, such as no recorder or no player, stays on the message line until `Esc`, and the help lists it again under the keys.
+Playback streams to one player, like the other tSoundKit apps: `pacat` or `aplay` on Linux, or `play` from SoX or `ffplay` anywhere. The header names the sound only when something is wrong: "sound: no player" when none was found (with what to install, such as "Install SoX (brew install sox) or FFmpeg to hear tSampler."; you can still cut and save), "sound: failed" when players were tried and none started, or when the player you were hearing gave up later (a line says why, and sound stays off until you start tSampler again), and "sound: off" with `--output none` while tFx isn't running. An empty `--stream ""` counts as not given, so tSampler plays through its usual players instead of refusing to start. A problem found at start-up, such as no recorder or no player, stays on the message line until `Esc`, and the help lists it again under the keys.
 
 ## Playing through tFx
 

@@ -263,7 +263,7 @@ checkTerminal(LAUNCH)
 
 const { output, problem: soundProblem } = await openOutput({
   prefer: options.output,
-  streamCommand: options.stream,
+  stream: options.stream,
   latency: options.latency,
   playerBuffer: options.playerBuffer,
   fx: flags.fx,
@@ -293,6 +293,11 @@ const sampler = new Sampler({
   },
 })
 
+// A player that stops for good later says so, and the header says failed.
+output.onProblem = (text) => {
+  sampler.problems.problem(text, { id: 'sound' })
+}
+
 // They stay on the message line until Esc, and the help lists them again.
 for (const { id, text } of problems) {
   sampler.problems.problem(text, { id })
@@ -318,9 +323,8 @@ opened.screen = render(
   <App
     sampler={sampler}
     soundOn={playsSound(output)}
-    player={output.name}
-    noPlayer={output.kind === 'silent' && soundProblem !== undefined}
-    sends={output.kind === 'silent' && output.sends === true}
+    output={output}
+    sends={output.sends === true}
     send={output.send}
     directory={directory}
   />,
