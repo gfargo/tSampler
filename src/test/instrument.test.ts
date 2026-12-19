@@ -89,6 +89,22 @@ test('with a worker, a slice’s note is found off the draw path, and is the sam
   }
 })
 
+test('with no threads, notes are found in this one, the same', async (t) => {
+  const worker = createAudioWorker({ inline: true })
+  t.is(worker.mode, 'inline')
+  t.teardown(async () => worker.close())
+  const { sampler } = makeSampler({ worker })
+  sampler.setTake({ data: tones(CHORD), sampleRate: RATE }, 'chord')
+  sampler.act('detect')
+  t.true(sampler.noteOf(1)?.finding === true)
+  t.true(await eventually(() => sampler.noteOf(1)?.finding !== true))
+  await sampler.findNotes()
+  const { sampler: here } = chordSampler()
+  for (const index of [0, 1, 2]) {
+    t.deepEqual(sampler.noteOf(index), here.noteOf(index))
+  }
+})
+
 test('with a worker, an instrument set is saved with each slice’s note', async (t) => {
   const worker = createAudioWorker()
   t.teardown(async () => worker.close())
