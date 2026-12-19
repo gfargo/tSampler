@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.12.0](https://github.com/gfargo/tSampler/compare/v0.11.0...v0.12.0) (2026-12-19)
+
+
+### 🌟 New Features
+
+* move to tSoundKit 0.29 (shared test helpers) ([#55](https://github.com/gfargo/tSampler/issues/55)) ([cdfa985](https://github.com/gfargo/tSampler/commit/cdfa985f232e3e5bf814959d0844d346e8ba3dec))
+
 ## [0.11.0](https://github.com/gfargo/tSampler/compare/v0.10.0...v0.11.0) (2026-12-19)
 
 
