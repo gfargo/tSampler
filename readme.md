@@ -97,6 +97,8 @@ If you try to record, load or quit with slices you haven't saved, or quit while 
 
 ### Hits and instruments
 
+A set is written on a thread of its own, so the keys and the sound carry on while it saves: the message line says `Saving…`, `S` again says the last one is still saving, and quitting waits for the save to finish. The set appears only once every file is written, so a save that's stopped part way leaves nothing half-done.
+
 A set is saved as one of two kinds, and the other apps play it to match:
 
 - **Hits**, the default, are one-shots: a chopped drum loop, a stab, a word. Each slice goes on a pad of its own.
