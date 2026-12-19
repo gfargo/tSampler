@@ -966,7 +966,7 @@ export default function App({
   */
   const handleKey = (character: string, characterKey: Key): boolean => {
     // Behind the too-small screen only Ctrl+C, Ctrl+Z and Esc act.
-    if (tooSmall && !tooSmallAllows(character, characterKey)) {
+    if (tooSmall && !tooSmallAllows(character, characterKey, SHARED)) {
       return false
     }
 
@@ -1023,6 +1023,7 @@ export default function App({
     return (
       <TooSmallScreen
         app="tSampler"
+        keys={SHARED}
         columns={columns}
         rows={rows}
         minimum={MINIMUM}

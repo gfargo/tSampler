@@ -32,7 +32,7 @@ import meow from 'meow'
 import React from 'react'
 import { APP_NAME, openOutput, playsSound } from './audio/output.js'
 import { FLAGS, LAUNCH } from './flags.js'
-import { Sampler } from './sampler.js'
+import { readSet, Sampler, type ReadSet } from './sampler.js'
 import App from './ui/app.js'
 import { defaultSettingsPath, readSettings, startOptions } from './settings.js'
 import { applyKeys, helpSections } from './ui/keys.js'
@@ -229,6 +229,38 @@ const setFolder = (word: string): string | undefined => {
   return !fs.existsSync(word) && isSliceSet(named) ? named : undefined
 }
 
+// The file or set to open is read first, and the terminal checked, before a
+// player starts: a file that can't be opened, or a script with no terminal,
+// is named as such without a stream player coming up and going down again.
+let first:
+  | { kind: 'take'; take: ReturnType<typeof loadTake>; name: string }
+  | { kind: 'set'; set: ReadSet }
+  | undefined
+if (opening !== undefined) {
+  const folder = setFolder(opening)
+  try {
+    first =
+      folder === undefined
+        ? {
+            kind: 'take',
+            take: loadTake(opening),
+            name: path.basename(opening, path.extname(opening)),
+          }
+        : { kind: 'set', set: readSet(folder) }
+  } catch (error) {
+    fail(
+      folder === undefined
+        ? `Can't open ${opening}: ${(error as Error).message}`
+        : `Couldn't open ${path.basename(folder)}: ${(error as Error).message}`
+    )
+  }
+}
+
+// Checked after the flags and the file to open, so a mistyped flag or a file
+// that can't be opened in a script is named as such rather than as a missing
+// terminal.
+checkTerminal(LAUNCH)
+
 const { output, problem: soundProblem } = await openOutput({
   prefer: options.output,
   streamCommand: options.stream,
@@ -266,31 +298,11 @@ for (const { id, text } of problems) {
   sampler.problems.problem(text, { id })
 }
 
-if (opening !== undefined) {
-  const folder = setFolder(opening)
-  if (folder === undefined) {
-    try {
-      sampler.setTake(
-        loadTake(opening),
-        path.basename(opening, path.extname(opening))
-      )
-    } catch (error) {
-      output.close()
-      fail(`Can't open ${opening}: ${(error as Error).message}`)
-    }
-  } else {
-    const openProblem = sampler.openSet(folder)
-    if (openProblem !== undefined) {
-      output.close()
-      fail(openProblem)
-    }
-  }
+if (first?.kind === 'take') {
+  sampler.setTake(first.take, first.name)
+} else if (first?.kind === 'set') {
+  sampler.showSet(first.set)
 }
-
-// Checked after the flags and the file to open, so a mistyped flag or a file
-// that can't be opened in a script is named as such rather than as a missing
-// terminal.
-checkTerminal(LAUNCH)
 
 // The colours for the terminal's background, asked before Ink starts so the
 // answer doesn't land in the keys.

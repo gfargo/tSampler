@@ -78,9 +78,12 @@ serial(
     const text = problems.join('\n')
     t.regex(
       text,
-      /playStop can't be on M, which is already tSampler's addMarker/v
+      /playStop can't be on M: M already does "[^"]+" in tSampler, so playStop stays on Space/v
     )
-    t.regex(text, /record can't be on 1, which is already tSampler's slices/v)
+    t.regex(
+      text,
+      /record can't be on 1: 1 already does "[^"]+" in tSampler, so record stays on Enter/v
+    )
     // Both keep their own keys.
     t.is(keyLabel('playStop'), 'Space')
     t.is(keyLabel('record'), 'Enter')
