@@ -39,6 +39,7 @@ import { MessageBoard } from '@gfargo/tsoundkit/messages'
 import { homeShort } from '@gfargo/tsoundkit/text'
 import { CannotSuspendError } from '@gfargo/tsoundkit/terminal'
 import { encodeWav, resample } from '@gfargo/tsoundkit/wav'
+import type { AudioWorker } from '@gfargo/tsoundkit/worker'
 import type { Playing, PlayOptions } from './audio/player.js'
 import { findLoop, loopIn, minLoopFrames, withLoop } from './loop.js'
 import { keyLabel } from './ui/keys.js'
@@ -179,6 +180,10 @@ export type SliceNote = {
   Whether the note was moved by hand from the one found.
   */
   readonly byHand: boolean
+  /**
+  Still being found on the worker: `note` is then only one set by hand.
+  */
+  readonly finding?: boolean
 }
 
 /**
@@ -223,7 +228,18 @@ export type SamplerOptions = {
   takes a while to write. For tests, run it at once.
   */
   defer?: (run: () => void) => void
+  /**
+  Finds slices' notes off the main thread, so drawing a slice never waits
+  on it: tSoundKit's audio worker. Without it a note is found the first time
+  its slice is drawn.
+  */
+  worker?: PitchWorker
 }
+
+/**
+What finds notes off the main thread.
+*/
+export type PitchWorker = Pick<AudioWorker, 'run'>
 
 /**
 How long a save waits for "Saving…" to be drawn, in ms: a little over one
@@ -583,6 +599,10 @@ export class Sampler {
   private onsets = new Map<string, number[]>()
   private pitches = new Map<string, number | undefined>()
   /**
+  Slices whose note is being found on the worker, by the same key.
+  */
+  private finding = new Set<string>()
+  /**
   How much louder each slice is made to even out the levels, by where it
   starts and ends.
   */
@@ -730,11 +750,76 @@ export class Sampler {
 
     const detected = this.detectedNote(slice)
     const override = this.state.noteOverrides[slice.start]
+    const finding = this.finding.has(`${slice.start}:${slice.end}`)
     return {
       note: override ?? detected,
       detected,
       byHand: override !== undefined && override !== detected,
+      ...(finding && { finding }),
     }
+  }
+
+  /**
+  Find the notes of every slice not yet known, on the worker when there is
+  one, and wait for them: a save needs them all.
+  */
+  async findNotes(): Promise<void> {
+    const { take } = this.state
+    if (!take) {
+      return
+    }
+
+    const wanted = this.slices().filter(
+      (slice) => !this.pitches.has(`${slice.start}:${slice.end}`)
+    )
+    await this.findOnWorker(take, wanted)
+  }
+
+  /**
+  Find the notes of `slices` on the worker, a copy of each slice sent, not
+  the whole take, and draw again once they're known. Without a worker, or
+  if it can't, they are found here.
+  */
+  private async findOnWorker(take: Take, slices: Range[]): Promise<void> {
+    const keys = slices.map(({ start, end }) => `${start}:${end}`)
+    const { worker } = this.options
+    if (worker === undefined || slices.length === 0) {
+      for (const slice of slices) {
+        this.detectedNote(slice, true)
+      }
+
+      return
+    }
+
+    for (const key of keys) {
+      this.finding.add(key)
+    }
+
+    const sounds = slices.map(({ start, end }) => take.data.slice(start, end))
+    const found = await worker.run(
+      'detectPitches',
+      { data: sounds, sampleRate: take.sampleRate },
+      { transfer: sounds.map((sound) => sound.buffer) }
+    )
+    // A take opened meanwhile has its own notes to find.
+    if (take !== this.state.take) {
+      return
+    }
+
+    for (const [index, key] of keys.entries()) {
+      this.finding.delete(key)
+      if (found.ok) {
+        this.pitches.set(key, found.value[index]?.note)
+      }
+    }
+
+    if (!found.ok) {
+      for (const slice of slices) {
+        this.detectedNote(slice, true)
+      }
+    }
+
+    this.set({})
   }
 
   /**
@@ -1416,6 +1501,7 @@ export class Sampler {
     this.playable = undefined
     this.onsets = new Map()
     this.pitches = new Map()
+    this.finding = new Set()
     this.sliceLevels = new Map()
   }
 
@@ -2108,13 +2194,22 @@ export class Sampler {
   /**
   The note found in a slice's sound, worked out once for each slice.
   */
-  private detectedNote(slice: Range): number | undefined {
+  private detectedNote(slice: Range, here = false): number | undefined {
     const { take } = this.state
     if (!take) {
       return undefined
     }
 
     const key = `${slice.start}:${slice.end}`
+    if (!here && !this.pitches.has(key) && this.options.worker !== undefined) {
+      // Found on the worker, and drawn again once it's known.
+      if (!this.finding.has(key)) {
+        void this.findOnWorker(take, [slice])
+      }
+
+      return undefined
+    }
+
     if (!this.pitches.has(key)) {
       this.pitches.set(
         key,
@@ -2142,6 +2237,11 @@ export class Sampler {
     const current = this.noteOf(index)
     if (!slice || !current) {
       this.set({ message: 'Move the cursor onto a slice first' })
+      return
+    }
+
+    if (current.finding) {
+      this.set({ message: `Finding the note of slice ${index + 1}…` })
       return
     }
 
@@ -2406,6 +2506,11 @@ export class Sampler {
   }
 
   private async save(typed: string): Promise<void> {
+    if (this.state.kind === 'instrument') {
+      // Each slice is saved with its note.
+      await this.findNotes()
+    }
+
     const { take, trim, markers, gain, levelSlices, kind } = this.state
     if (!take) {
       this.set({ saving: false, message: undefined })

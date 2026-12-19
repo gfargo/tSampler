@@ -5,6 +5,8 @@ import {
   loadSliceSet,
   readSliceManifest,
 } from '@gfargo/tsoundkit/slices'
+import { eventually } from '@gfargo/tsoundkit/testing'
+import { createAudioWorker } from '@gfargo/tsoundkit/worker'
 import { DEFAULT_NOTE } from '../sampler.js'
 import { hits, makeSampler, RATE, tones } from './helpers.js'
 
@@ -56,6 +58,51 @@ test('each slice’s note is found in its sound', (t) => {
   }
 
   t.is(sampler.noteOf(3), undefined)
+})
+
+test('with a worker, a slice’s note is found off the draw path, and is the same', async (t) => {
+  const worker = createAudioWorker()
+  t.teardown(async () => worker.close())
+  const { sampler } = makeSampler({ worker })
+  sampler.setTake({ data: tones(CHORD), sampleRate: RATE }, 'chord')
+  sampler.act('detect')
+  let draws = 0
+  sampler.subscribe(() => {
+    draws++
+  })
+  // Asked for as the slice is drawn: not known yet, and nothing waits.
+  t.deepEqual(sampler.noteOf(1), {
+    note: undefined,
+    detected: undefined,
+    byHand: false,
+    finding: true,
+  })
+  t.true(await eventually(() => sampler.noteOf(1)?.finding !== true))
+  t.deepEqual(sampler.noteOf(1), { note: 60, detected: 60, byHand: false })
+  // Known, it is drawn again.
+  t.true(draws > 0)
+  // The rest match what is found on the main thread.
+  const { sampler: here } = chordSampler()
+  await sampler.findNotes()
+  for (const index of [0, 1, 2]) {
+    t.deepEqual(sampler.noteOf(index), here.noteOf(index))
+  }
+})
+
+test('with a worker, an instrument set is saved with each slice’s note', async (t) => {
+  const worker = createAudioWorker()
+  t.teardown(async () => worker.close())
+  const { sampler, directory } = makeSampler({ worker })
+  sampler.setTake({ data: tones(CHORD), sampleRate: RATE }, 'chord')
+  sampler.act('detect')
+  sampler.act('kind')
+  // No slice was drawn: the save finds every note first.
+  await save(sampler)
+  const manifest = readSliceManifest(path.join(directory, 'chord'))
+  t.deepEqual(
+    manifest.slices.map((slice) => slice.note),
+    [...CHORD]
+  )
 })
 
 test('an instrument set is saved with its kind and each slice’s note', async (t) => {
