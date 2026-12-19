@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.13.0](https://github.com/gfargo/tSampler/compare/v0.12.0...v0.13.0) (2026-12-19)
+
+
+### 🌟 New Features
+
+* load and analyse audio off the main thread (tSoundKit 0.30) ([#57](https://github.com/gfargo/tSampler/issues/57)) ([0c4877e](https://github.com/gfargo/tSampler/commit/0c4877eecddf5fc95531514d5a54d69df6fcecfd))
+
 ## [0.12.0](https://github.com/gfargo/tSampler/compare/v0.11.0...v0.12.0) (2026-12-19)
 
 
