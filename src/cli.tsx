@@ -5,6 +5,7 @@ import process from 'node:process'
 import { keysHelpText, settingsHelpText } from '@gfargo/tsoundkit/help-text'
 import { renderApp } from '@gfargo/tsoundkit/start'
 import { runUntilExit } from '@gfargo/tsoundkit/terminal'
+import { createAudioWorker } from '@gfargo/tsoundkit/worker'
 import { applyTheme, isThemeSetting } from '@gfargo/tsoundkit/theme'
 import { commandProblem, isOnPath } from '@gfargo/tsoundkit/players'
 import {
@@ -261,7 +262,12 @@ if (soundProblem !== undefined) {
 
 // The screen, once it is open, for Ctrl+C to close.
 const opened: { screen?: ReturnType<typeof renderApp> } = {}
+// Slices' notes are found on a thread of their own, started now so the
+// first cut doesn't wait for it. runUntilExit stops it on the way out.
+const worker = createAudioWorker()
+worker.warm()
 const sampler = new Sampler({
+  worker,
   player: output.player,
   soundOn: playsSound(output),
   directory,

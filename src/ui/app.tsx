@@ -751,12 +751,14 @@ export const fitParts = (parts: readonly Part[], width: number): Segment[] => {
 }
 
 const noteText = (note: ReturnType<Sampler['noteOf']>): Part =>
-  note?.note === undefined
-    ? { text: 'no clear note', style: { dim: true }, drop: 1 }
-    : {
-        text: `note ${noteName(note.note)}${note.byHand ? ' (by hand)' : ''}`,
-        style: { bold: true },
-      }
+  note?.finding === true && note.note === undefined
+    ? { text: 'note …', style: { dim: true }, drop: 1 }
+    : note?.note === undefined
+      ? { text: 'no clear note', style: { dim: true }, drop: 1 }
+      : {
+          text: `note ${noteName(note.note)}${note.byHand ? ' (by hand)' : ''}`,
+          style: { bold: true },
+        }
 
 const loopText = (loop: Range | undefined, rate: number): Part =>
   loop === undefined
