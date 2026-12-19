@@ -1,10 +1,5 @@
 import { type Key, useApp, useInput, useWindowSize } from 'ink'
-import React, {
-  useEffect,
-  useMemo,
-  useState,
-  useSyncExternalStore,
-} from 'react'
+import React, { useEffect, useMemo, useSyncExternalStore } from 'react'
 import { splitKeys } from '@gfargo/tsoundkit/keys'
 import { decibels } from '@gfargo/tsoundkit/record'
 import { noteName } from '@gfargo/tsoundkit/instrument'
@@ -42,14 +37,10 @@ import {
   MessageLine,
   useFxState,
   useMessages,
-  helpFooterText,
-  helpOwnsKey,
-  helpPageStep,
-  layoutHelp,
   Text,
-  turnHelpPage,
   wrapText,
 } from '@gfargo/tsoundkit/ink'
+import { useHelp } from '@gfargo/tsoundkit/app-help'
 import {
   CLIP_LEVEL,
   formatDecibels,
@@ -964,16 +955,18 @@ export default function App({
   const fx = useFxState(send)
   // The header, the message and the footer take a row each.
   const body = rows - 3
-  // The problems from start-up are listed again under the keys.
-  const helpNotes = sampler.problems.recall()
   // Made once: the keys are settled before the screen opens.
   const sections = useMemo(() => helpSections(), [])
-  const helpPages = layoutHelp(sections, {
+  const help = useHelp({
+    open: state.showHelp,
+    sections,
     width: inner,
     height: body,
-    notes: helpNotes,
-  }).pages.length
-  const [helpPage, setHelpPage] = useState(0)
+    // The problems from start-up are listed again under the keys.
+    problems: sampler.problems.recall(),
+    keyColor: ink('cyan'),
+    keys: SHARED,
+  })
 
   const tooSmall = isTooSmall({ columns, rows }, MINIMUM)
   /**
@@ -996,9 +989,7 @@ export default function App({
 
     // While the help is open its page keys turn its pages, and nothing
     // behind it acts on them.
-    if (sampler.getState().showHelp && helpOwnsKey(characterKey, helpPages)) {
-      const step = helpPageStep(characterKey)
-      setHelpPage((page) => turnHelpPage(page, step, helpPages))
+    if (help.onKey(characterKey)) {
       return false
     }
 
@@ -1013,11 +1004,6 @@ export default function App({
     const action = actionFor(character, characterKey, sampler.getState().screen)
     if (action === undefined) {
       return false
-    }
-
-    if (action === 'help') {
-      // The help opens on its first page.
-      setHelpPage(0)
     }
 
     sampler.act(action, characterKey.eventType)
@@ -1061,16 +1047,7 @@ export default function App({
   }
   let main: React.ReactNode
   if (state.showHelp) {
-    main = (
-      <HelpScreen
-        sections={sections}
-        width={inner}
-        height={body}
-        keyColor={ink('cyan')}
-        notes={helpNotes}
-        page={turnHelpPage(helpPage, 0, helpPages)}
-      />
-    )
+    main = <HelpScreen {...help.props} />
   } else if (state.screen === 'chop' && state.take) {
     main = (
       <ChopScreen state={state} sampler={sampler} width={inner} height={body} />
@@ -1152,7 +1129,7 @@ export default function App({
       {message}
       <Text dimColor wrap="truncate">
         {state.showHelp && state.saveName === undefined
-          ? helpFooterText(helpPages, inner, SHARED)
+          ? help.footer(inner)
           : footerText(footerKind(state), inner, [
               ...(state.sets.length === 0 ? ['load'] : []),
               // The line above already names the cut keys.

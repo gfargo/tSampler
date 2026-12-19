@@ -474,7 +474,7 @@ test('a start-up problem stays until Esc, and the help lists it again', async (t
 test('the header says what is wrong with the sound, as the output says', (t) => {
   const states = [
     [{ failed: true }, /sound: failed/v],
-    [{ player: 'sox', failed: true }, /sound: failed/v],
+    [{ player: 'sox', failed: true }, /sound: sox failed/v],
     [{ noPlayer: true }, /sound: no player/v],
     [{ off: true }, /sound: off/v],
   ] as const

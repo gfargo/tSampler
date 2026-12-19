@@ -2,15 +2,10 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import process from 'node:process'
-import { render } from 'ink'
-import { KITTY_KEYBOARD } from '@gfargo/tsoundkit/keys'
+import { keysHelpText, settingsHelpText } from '@gfargo/tsoundkit/help-text'
+import { renderApp } from '@gfargo/tsoundkit/start'
 import { runUntilExit } from '@gfargo/tsoundkit/terminal'
-import {
-  detectTheme,
-  setTheme,
-  THEME_SETTINGS,
-  type ThemeSetting,
-} from '@gfargo/tsoundkit/theme'
+import { applyTheme, isThemeSetting } from '@gfargo/tsoundkit/theme'
 import { commandProblem, isOnPath } from '@gfargo/tsoundkit/players'
 import {
   MAX_RECORD_SECONDS,
@@ -74,10 +69,10 @@ const cli = readFlags(
     --theme             Colours for a dark or light background: auto (asks
                         the terminal), dark or light (default auto)
 
-  Settings
-    --output, --stream, --latency and --theme can be kept in
-    ${defaultSettingsPath()},
-    with playerBuffer and your own keys; a flag wins over the file.
+${settingsHelpText({
+  file: defaultSettingsPath(),
+  flags: ['output', 'stream', 'latency'],
+})}
 
   Recording
     tSampler records through a program on your PATH: parecord or arecord on
@@ -88,14 +83,7 @@ const cli = readFlags(
     S saves the take and its slices in a folder of their own: take.wav,
     01.wav, 02.wav, ... and slices.json, in the folder every tSoundKit app
     shares, ready for the other apps to use.
-${helpSections()
-  .map(
-    ([title, keys]) =>
-      `\n  Keys: ${title.toLowerCase()}\n${keys
-        .map(([key, what]) => `    ${key.padEnd(20)}${what}`)
-        .join('\n')}`
-  )
-  .join('\n')}
+${keysHelpText(helpSections(), { keyWidth: 20 })}
 `,
       {
         importMeta: import.meta,
@@ -130,8 +118,6 @@ if (
   fail(`--max must be a number of seconds up to ${MAX_RECORD_SECONDS}`)
 }
 
-const isThemeSetting = (value: string): value is ThemeSetting =>
-  (THEME_SETTINGS as readonly string[]).includes(value)
 if (flags.theme !== undefined && !isThemeSetting(flags.theme)) {
   fail('--theme must be auto, dark or light')
 }
@@ -273,7 +259,7 @@ if (soundProblem !== undefined) {
 }
 
 // The screen, once it is open, for Ctrl+C to close.
-const opened: { screen?: ReturnType<typeof render> } = {}
+const opened: { screen?: ReturnType<typeof renderApp> } = {}
 const sampler = new Sampler({
   player: output.player,
   soundOn: playsSound(output),
@@ -311,15 +297,9 @@ if (first?.kind === 'take') {
 
 // The colours for the terminal's background, asked before Ink starts so the
 // answer doesn't land in the keys.
-setTheme(await detectTheme({ setting: options.theme }))
+await applyTheme(options.theme)
 
-// Ink asks the terminal about key-release support as it starts; raw mode
-// first keeps the answer off the screen.
-if (process.stdin.isTTY) {
-  process.stdin.setRawMode(true)
-}
-
-opened.screen = render(
+opened.screen = renderApp(
   <App
     sampler={sampler}
     soundOn={playsSound(output)}
@@ -328,11 +308,7 @@ opened.screen = render(
     send={output.send}
     directory={directory}
   />,
-  {
-    alternateScreen: true,
-    exitOnCtrlC: false,
-    kittyKeyboard: KITTY_KEYBOARD,
-  }
+  { incrementalRendering: false }
 )
 // However it ends (Ctrl+C, a signal, a closed window, an error), the
 // recorder is stopped and the sound closed before the process exits.
