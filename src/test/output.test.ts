@@ -130,6 +130,7 @@ test('a player that gives up later says so, and the sound reads failed', async (
         stop = () => {
           listener(1, null)
         }
+
         return process
       },
       kill() {
@@ -158,6 +159,6 @@ test('a player that gives up later says so, and the sound reads failed', async (
   })
   t.is(heard.length, 1)
   t.regex(heard[0]!, /no other player started|keep stopping/v)
-  t.is(output.sound.failed, true)
+  t.true(output.sound.failed)
   output.close()
 })
