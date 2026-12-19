@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.14.0](https://github.com/gfargo/tSampler/compare/v0.13.0...v0.14.0) (2026-12-19)
+
+
+### 🌟 New Features
+
+* save a set on the worker, so keys and sound carry on while it saves ([#61](https://github.com/gfargo/tSampler/issues/61)) ([ed6fbd4](https://github.com/gfargo/tSampler/commit/ed6fbd4e3111d9e7663053817fa3dec723bead3a))
+
+
+### 📦 Code Refactoring
+
+* split sampler.ts along its seams ([#59](https://github.com/gfargo/tSampler/issues/59)) ([61b81b9](https://github.com/gfargo/tSampler/commit/61b81b9d290cc2dc42aae0b26a7e3fc7898cdd9c)), refs [#26](https://github.com/gfargo/tSampler/issues/26)
+
 ## [0.13.0](https://github.com/gfargo/tSampler/compare/v0.12.0...v0.13.0) (2026-12-19)
 
 
