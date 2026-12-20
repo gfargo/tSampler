@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.15.1](https://github.com/gfargo/tSampler/compare/v0.15.0...v0.15.1) (2026-12-20)
+
+
+### 🐞 Bug Fixes
+
+* read the Load list preview off the main thread ([#67](https://github.com/gfargo/tSampler/issues/67)) ([cd15233](https://github.com/gfargo/tSampler/commit/cd152332009d88f670bde24603e220bc476fab40))
+
 ## [0.15.0](https://github.com/gfargo/tSampler/compare/v0.14.1...v0.15.0) (2026-12-20)
 
 
