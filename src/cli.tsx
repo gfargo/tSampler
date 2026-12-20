@@ -2,7 +2,11 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import process from 'node:process'
-import { keysHelpText, settingsHelpText } from '@gfargo/tsoundkit/help-text'
+import {
+  boundKeysHelp,
+  keysHelpText,
+  settingsHelpText,
+} from '@gfargo/tsoundkit/help-text'
 import { renderApp } from '@gfargo/tsoundkit/start'
 import { runUntilExit } from '@gfargo/tsoundkit/terminal'
 import { createAudioWorker } from '@gfargo/tsoundkit/worker'
@@ -31,7 +35,7 @@ import { samplerJobs } from './jobs.js'
 import { Sampler, type ReadSet, type Take } from './sampler.js'
 import App from './ui/app.js'
 import { defaultSettingsPath, readSettings, startOptions } from './settings.js'
-import { applyKeys, helpSections } from './ui/keys.js'
+import { APP_KEYS, applyKeys, helpSections, SHARED } from './ui/keys.js'
 
 const recorderNames = [
   ...new Set(
@@ -44,10 +48,12 @@ const recorderNames = [
 ]
 
 /* eslint-disable unicorn/no-incorrect-template-string-interpolation -- the help shows literal {rate} placeholders */
-const cli = readFlags(
-  () =>
-    meow(
-      `
+/**
+The --help text. Built only for --help, once the keys setting is applied,
+so it lists the keys as the user bound them.
+*/
+const helpText = (): string =>
+  `
   Usage
     $ tsampler                Record from the mic and cut the take into slices
     $ tsampler <file.wav>     Cut up a WAV file
@@ -71,6 +77,7 @@ const cli = readFlags(
                         the terminal), dark or light (default auto)
 
 ${settingsHelpText({
+  boundKeys: true,
   file: defaultSettingsPath(),
   flags: ['output', 'stream', 'latency'],
   keysExample: { action: 'record', key: 'r' },
@@ -86,13 +93,22 @@ ${settingsHelpText({
     01.wav, 02.wav, ... and slices.json, in the folder every tSoundKit app
     shares, ready for the other apps to use.
 ${keysHelpText(helpSections(), { keyWidth: 20 })}
-`,
-      {
-        importMeta: import.meta,
-        flags: FLAGS,
-      }
+`
+
+const cli = readFlags(
+  (_argv, help = '') =>
+    meow(help, {
+      importMeta: import.meta,
+      flags: FLAGS,
+    }),
+  {
+    ...LAUNCH,
+    help: boundKeysHelp(
+      SHARED,
+      { file: defaultSettingsPath(), own: APP_KEYS, app: 'tSampler' },
+      helpText
     ),
-  LAUNCH
+  }
 )
 /* eslint-enable unicorn/no-incorrect-template-string-interpolation -- end of help text */
 
