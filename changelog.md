@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.15.0](https://github.com/gfargo/tSampler/compare/v0.14.1...v0.15.0) (2026-12-20)
+
+
+### 🌟 New Features
+
+* open takes, find hits and find loops off the main thread ([#64](https://github.com/gfargo/tSampler/issues/64)) ([b6f23fc](https://github.com/gfargo/tSampler/commit/b6f23fc2dec71f2b20f5976b755aa2a609e38878))
+
+
+### 📦 Code Refactoring
+
+* split ui/app.tsx along its seams ([#65](https://github.com/gfargo/tSampler/issues/65)) ([622ca24](https://github.com/gfargo/tSampler/commit/622ca249318b974d8adae6db2d20e220dc3fa8e1))
+
 ## [0.14.1](https://github.com/gfargo/tSampler/compare/v0.14.0...v0.14.1) (2026-12-20)
 
 
