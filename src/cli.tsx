@@ -314,8 +314,7 @@ opened.screen = renderApp(
     sends={output.sends === true}
     send={output.send}
     directory={directory}
-  />,
-  { incrementalRendering: false }
+  />
 )
 // However it ends (Ctrl+C, a signal, a closed window, an error), the
 // recorder is stopped and the sound closed before the process exits.
