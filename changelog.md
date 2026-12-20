@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.14.1](https://github.com/gfargo/tSampler/compare/v0.14.0...v0.14.1) (2026-12-20)
+
+
+### 🐞 Bug Fixes
+
+* quit and draw the same way as the other apps ([#62](https://github.com/gfargo/tSampler/issues/62)) ([6f45fbf](https://github.com/gfargo/tSampler/commit/6f45fbf4d0085b9614d132927939d51dd846aabc))
+
 ## [0.14.0](https://github.com/gfargo/tSampler/compare/v0.13.0...v0.14.0) (2026-12-19)
 
 
