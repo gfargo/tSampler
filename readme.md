@@ -59,6 +59,8 @@ The wave fills the screen, with each slice in its own color and its number above
 
 A new take opens as one slice. Cut it up with `T` (at every hit), `E` (into equal slices) or `M` (at the cursor), and the line under the wave says so until you do. While something plays, a bold line runs down the wave where it is, and the status line gives the time.
 
+Hits and loops are found on a thread of their own, so a long take never holds up the keys or the sound: the message line says `Finding hits…` or `Finding a loop…` until they're in, and keys go on working meanwhile. Pressing `T`, `,` or `.` again cancels the hits still being found, `F` again the loop, and a cut made by hand in the meantime wins over hits found for the cut before it. Where threads can't start, they're found in the same thread, with the same result.
+
 | Keys                   | What they do                                                |
 | ---------------------- | ----------------------------------------------------------- |
 | `Space`                | Play the slice under the cursor, or stop                    |
@@ -128,7 +130,7 @@ Sets are kept in one folder that every tSoundKit app shares: `~/.config/tsoundki
 
 Saving under the name of the set you opened (its folder's name) replaces it. Any other name that's taken gets a number added, so nothing is overwritten by accident. A silent take has nothing to save, so `S` says so instead of asking for a name.
 
-`L` (or `` ` ``) lists the saved sets, newest first. `↑` `↓` choose one and play its first slice as you go, `Home` and `End` jump to the first and last, `Space` plays it again, `Enter` opens it and `Esc` goes back. Other keys do nothing while the list is open, so nothing reaches the take behind it.
+`L` (or `` ` ``) lists the saved sets, newest first. `↑` `↓` choose one and play its first slice as you go, `Home` and `End` jump to the first and last, `Space` plays it again, `Enter` opens it and `Esc` goes back. A set is read on a thread of its own: the message line says `Opening drum-loop…` while it is, the list still takes keys, and `Esc` or `Enter` on another set cancels it. A WAV file or set named on the command line is read the same way before the screen opens. Other keys do nothing while the list is open, so nothing reaches the take behind it.
 
 ![Loading a saved set](media/tsampler-load.png)
 
