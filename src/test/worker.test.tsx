@@ -1,11 +1,13 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import test from 'ava'
-import { delay, plain } from '@gfargo/tsoundkit/testing'
+import { delay, eventually, plain } from '@gfargo/tsoundkit/testing'
 import { createAudioWorker } from '@gfargo/tsoundkit/worker'
 import { render } from 'ink-testing-library'
 import React from 'react'
+import { HeavyWork } from '../heavy-work.js'
 import { findLoop } from '../loop.js'
+import type { SamplerContext } from '../state.js'
 import App from '../ui/app.js'
 import { hits, idle, makeSampler, RATE, samplerWorker } from './helpers.js'
 
@@ -114,6 +116,38 @@ for (const inline of [false, true]) {
         there.sampler.getState().take!.data.buffer instanceof SharedArrayBuffer
       )
     }
+  })
+
+  test(`${where}, the Load list previews a set's first slice as it does here`, async (t) => {
+    const directory = await savedSets()
+    const worker = samplerWorker(inline)
+    t.teardown(async () => worker.close())
+    const here = makeSampler({ directory })
+    const there = makeSampler({ directory, worker })
+    here.sampler.act('open')
+    there.sampler.act('open')
+    for (const [heard, action] of [
+      [1, 'down'],
+      [2, 'up'],
+    ] as const) {
+      here.sampler.act(action)
+      there.sampler.act(action)
+      // Read on the worker: not yet, and keys go on working meanwhile.
+      t.is(there.player.played.length, heard - 1)
+      t.is(there.sampler.getState().working, undefined)
+      // eslint-disable-next-line no-await-in-loop -- one move at a time
+      t.true(await eventually(() => there.player.played.length === heard))
+      t.is(there.player.played[heard - 1]!.options.label, 'preview')
+      t.deepEqual(
+        there.player.played[heard - 1]!.sound,
+        here.player.played[heard - 1]!.sound
+      )
+    }
+
+    t.not(
+      here.player.played[0]!.sound.length,
+      here.player.played[1]!.sound.length
+    )
   })
 
   test(`${where}, T finds the same hits, saying "Finding hits…" meanwhile`, async (t) => {
@@ -313,4 +347,66 @@ test('the message line says what the worker is doing until it is done', async (t
   t.true(frames.some((frame) => plain(frame).includes('Finding hits…')))
   t.regex(plain(lastFrame()), /Found 5 hits at 50%/v)
   t.notRegex(plain(lastFrame()), /Finding hits…/v)
+})
+
+test('moving the highlight cancels the preview still being read', async (t) => {
+  const directory = await savedSets()
+  const worker = samplerWorker(true)
+  t.teardown(async () => worker.close())
+  const here = makeSampler({ directory })
+  here.sampler.act('open')
+  here.sampler.act('down')
+  here.sampler.act('up')
+  const there = makeSampler({ directory, worker })
+  there.sampler.act('open')
+  there.sampler.act('down')
+  there.sampler.act('up')
+  t.true(await eventually(() => worker.pending === 0))
+  t.true(await eventually(() => there.player.played.length > 0))
+  // Only the last move is heard, as the set it moved to.
+  t.is(there.player.played.length, 1)
+  t.deepEqual(there.player.played[0]!.sound, here.player.played[1]!.sound)
+})
+
+test('the worker drops the read of a preview when another comes after it', async (t) => {
+  const directory = await savedSets()
+  const worker = samplerWorker(true)
+  t.teardown(async () => worker.close())
+  const heavy = new HeavyWork({
+    options: { worker },
+    state: () => ({ working: undefined }),
+    set: () => undefined,
+  } as unknown as SamplerContext)
+  const { sets } = makeSampler({ directory }).sampler.getState()
+  const first = heavy.previewSet(sets[0]!.folder, RATE)
+  const second = heavy.previewSet(sets[1]!.folder, RATE)
+  t.is(await first, undefined)
+  const result = await second
+  t.true(result?.ok)
+})
+
+test('Esc on the Load list cancels the preview still being read', async (t) => {
+  const directory = await savedSets()
+  const worker = samplerWorker(true)
+  t.teardown(async () => worker.close())
+  const made = makeSampler({ directory, worker })
+  made.sampler.act('open')
+  made.sampler.act('down')
+  made.sampler.act('silence')
+  t.true(await eventually(() => worker.pending === 0))
+  t.is(made.player.played.length, 0)
+})
+
+test('a worker without tSampler’s jobs still previews, here', async (t) => {
+  const directory = await savedSets()
+  const worker = createAudioWorker()
+  t.teardown(async () => worker.close())
+  const here = makeSampler({ directory })
+  here.sampler.act('open')
+  here.sampler.act('down')
+  const there = makeSampler({ directory, worker })
+  there.sampler.act('open')
+  there.sampler.act('down')
+  t.true(await eventually(() => there.player.played.length === 1))
+  t.deepEqual(there.player.played[0]!.sound, here.player.played[0]!.sound)
 })

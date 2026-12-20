@@ -1,5 +1,15 @@
-import { loadTake, type Range } from '@gfargo/tsoundkit/slices'
-import { defineJobs, jobModule } from '@gfargo/tsoundkit/worker-pool'
+import path from 'node:path'
+import {
+  loadTake,
+  readSliceManifest,
+  type Range,
+} from '@gfargo/tsoundkit/slices'
+import { resample } from '@gfargo/tsoundkit/wav'
+import {
+  defineJobs,
+  jobModule,
+  withTransfer,
+} from '@gfargo/tsoundkit/worker-pool'
 import { findLoop } from './loop.js'
 import { readSet } from './sets.js'
 import type { Take } from './state.js'
@@ -23,6 +33,21 @@ export const jobs = defineJobs({
   openSet({ folder }: { folder: string }) {
     const set = readSet(folder)
     return { ...set, take: sharedTake(set.take) }
+  },
+  /**
+  `previewSet`: a saved set's first slice, read and resampled to
+  `sampleRate` for the Load list to play, or no sound at all for a set with
+  no slices. A set saved as one long slice is as long as the take, which is why
+  it is read here and not on the thread of the keys.
+  */
+  previewSet({ folder, sampleRate }: { folder: string; sampleRate: number }) {
+    const [first] = readSliceManifest(folder).slices
+    if (!first) {
+      return withTransfer(new Float32Array(0))
+    }
+
+    const sound = loadTake(path.join(folder, first.file))
+    return withTransfer(resample(sound.data, sound.sampleRate, sampleRate))
   },
   /**
   `findLoop`: a loop to suggest in `slice` of the take.

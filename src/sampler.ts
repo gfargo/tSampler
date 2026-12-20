@@ -533,7 +533,7 @@ export class Sampler {
           this.set({ showHelp: false })
         } else if (this.state.screen === 'open') {
           // A set still opening stays closed.
-          this.heavy.cancel('open')
+          this.heavy.cancel('open', 'preview')
           this.options.player.stop()
           this.set({
             screen: this.state.take ? 'chop' : 'record',
@@ -1090,7 +1090,9 @@ export class Sampler {
 
   /**
   Play the chosen set's first slice, so the list can be heard as it is
-  browsed. A set that can't be read just stays quiet.
+  browsed. A set that can't be read just stays quiet. A set saved as one
+  long slice takes a while to read, so with a worker it is read there, while
+  keys go on working: moving the highlight again cancels it.
   */
   private previewSet(): void {
     const set = this.state.sets[this.state.selected]
@@ -1098,6 +1100,16 @@ export class Sampler {
       return
     }
 
+    if (this.heavy.available) {
+      this.previewSetOnWorker(set)
+      return
+    }
+
+    this.previewSetHere(set)
+    this.set({ playing: undefined })
+  }
+
+  private previewSetHere(set: SliceSetEntry): void {
     const { player } = this.options
     try {
       const manifest = readSliceManifest(set.folder)
@@ -1113,8 +1125,34 @@ export class Sampler {
     } catch {
       player.stop()
     }
+  }
 
+  private previewSetOnWorker(set: SliceSetEntry): void {
+    const { player } = this.options
+    // What was playing is for the set before.
+    player.stop()
     this.set({ playing: undefined })
+    void this.heavy
+      .previewSet(set.folder, player.sampleRate)
+      .then((previewed) => {
+        // Cancelled, or the list moved on or closed while it was read.
+        if (
+          previewed === undefined ||
+          this.state.screen !== 'open' ||
+          this.state.sets[this.state.selected]?.folder !== set.folder
+        ) {
+          return
+        }
+
+        if (!previewed.ok) {
+          // Not read there: read here, which stays quiet if it can't be.
+          this.previewSetHere(set)
+        } else if (previewed.value.length > 0) {
+          player.play(previewed.value, { label: 'preview' })
+        }
+
+        this.set({ playing: undefined })
+      })
   }
 
   private chooseSet(): void {
@@ -1130,6 +1168,7 @@ export class Sampler {
 
     // Read on the worker, while the list still takes keys: Esc, or another
     // set, cancels it.
+    this.heavy.cancel('preview')
     void this.heavy.openSet(set.folder, set.name).then((opened) => {
       if (opened === undefined || this.state.screen !== 'open') {
         return
