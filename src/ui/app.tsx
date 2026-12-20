@@ -907,7 +907,7 @@ export const footerText = (
 A key typed while a save asks for the name.
 */
 const typeKey = (sampler: Sampler, character: string, key: Key): void => {
-  if ((character === 'c' && key.ctrl) || key.escape) {
+  if (key.escape) {
     sampler.typeName('', 'escape')
   } else if (key.return) {
     sampler.typeName('', 'return')
@@ -982,10 +982,19 @@ export default function App({
     }
 
     if (sampler.getState().saveName !== undefined) {
-      if (characterKey.eventType !== 'release') {
-        typeKey(sampler, character, characterKey)
+      if (characterKey.eventType === 'release') {
+        return false
       }
 
+      // Ctrl+C quits from the name too: it leaves the name, then quits as
+      // it does anywhere, asking first while the cuts aren't saved.
+      if (character === 'c' && characterKey.ctrl) {
+        sampler.typeName('', 'escape')
+        sampler.act('quit', characterKey.eventType)
+        return true
+      }
+
+      typeKey(sampler, character, characterKey)
       return false
     }
 

@@ -77,6 +77,76 @@ test('S shows the name being typed', async (t) => {
   unmount()
 })
 
+for (const [encoding, ctrlC] of [
+  ['legacy', ['\u{3}']],
+  [
+    'kitty',
+    [
+      kittyKey('c', 'press', { ctrl: true }),
+      kittyKey('c', 'release', { ctrl: true }),
+    ],
+  ],
+] as const) {
+  test(`Ctrl+C quits from the name, asking first with unsaved cuts (${encoding})`, async (t) => {
+    const { sampler, lastFrame, stdin, quits, unmount } = renderApp()
+    sampler.setTake({ data: hits([0.5, 1, 1.5]), sampleRate: RATE })
+    await delay(20)
+    stdin.write('t')
+    await delay(20)
+    stdin.write('s')
+    await delay(20)
+    t.not(sampler.getState().saveName, undefined)
+    for (const each of ctrlC) {
+      stdin.write(each)
+      // eslint-disable-next-line no-await-in-loop -- one key at a time
+      await delay(20)
+    }
+
+    // The name is put away, and the question is the one quit always asks.
+    t.is(sampler.getState().saveName, undefined)
+    t.regex(plain(lastFrame()), /Not saved\. Ctrl\+C again quits, S saves/v)
+    t.is(quits(), 0)
+    for (const each of ctrlC) {
+      stdin.write(each)
+      // eslint-disable-next-line no-await-in-loop -- one key at a time
+      await delay(20)
+    }
+
+    t.is(quits(), 1)
+    unmount()
+  })
+
+  test(`Ctrl+C quits from the help and the Load list (${encoding})`, async (t) => {
+    for (const open of ['?', 'l']) {
+      const { stdin, quits, unmount } = renderApp()
+      stdin.write(open)
+      // eslint-disable-next-line no-await-in-loop -- one key at a time
+      await delay(20)
+      for (const each of ctrlC) {
+        stdin.write(each)
+        // eslint-disable-next-line no-await-in-loop -- one key at a time
+        await delay(20)
+      }
+
+      t.is(quits(), 1, `Ctrl+C after ${open}`)
+      unmount()
+    }
+  })
+}
+
+test('Ctrl+C from the name quits at once with nothing unsaved', async (t) => {
+  const { sampler, stdin, quits, unmount } = renderApp()
+  sampler.setTake({ data: hits([0.5]), sampleRate: RATE })
+  await delay(20)
+  stdin.write('s')
+  await delay(20)
+  t.not(sampler.getState().saveName, undefined)
+  stdin.write('\u{3}')
+  await delay(20)
+  t.is(quits(), 1)
+  unmount()
+})
+
 test('? shows every key', async (t) => {
   const { lastFrame, stdin, unmount } = renderApp({ columns: 100, rows: 30 })
   stdin.write('?')
