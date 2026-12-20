@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.15.2](https://github.com/gfargo/tSampler/compare/v0.15.1...v0.15.2) (2026-12-20)
+
+
+### 🐞 Bug Fixes
+
+* list bound keys in --help, and quit through tSoundKit's endProcess ([#69](https://github.com/gfargo/tSampler/issues/69)) ([5e8e3cc](https://github.com/gfargo/tSampler/commit/5e8e3cc53d805cff51386c9101b9b070d4d62ace))
+
 ## [0.15.1](https://github.com/gfargo/tSampler/compare/v0.15.0...v0.15.1) (2026-12-20)
 
 
