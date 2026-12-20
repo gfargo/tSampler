@@ -9,7 +9,7 @@ import type { SamplerContext, Take } from './state.js'
 The work a key starts on the worker. Each has a lane of its own, so a new
 request cancels the one of its kind still running, and the others go on.
 */
-export type Work = 'open' | 'hits' | 'loop'
+export type Work = 'open' | 'hits' | 'loop' | 'preview'
 
 /**
 How a job for a key ended, unless a newer one took its place: done, or not
@@ -48,6 +48,21 @@ export class HeavyWork {
   ): Promise<Done<ReadSet> | undefined> {
     return this.run('open', `Opening ${name}…`, async (lane) =>
       lane.run('openSet', { folder })
+    )
+  }
+
+  /**
+  The first slice of the saved set in `folder`, ready to play at
+  `sampleRate`: no sound at all for a set with no slices. Moving
+  to another set cancels the read of the one before. It says nothing on the
+  message line: a preview is not work to wait for.
+  */
+  async previewSet(
+    folder: string,
+    sampleRate: number
+  ): Promise<Done<Float32Array> | undefined> {
+    return this.run('preview', undefined, async (lane) =>
+      lane.run('previewSet', { folder, sampleRate })
     )
   }
 
@@ -93,12 +108,12 @@ export class HeavyWork {
   }
 
   /**
-  Run a job on `work`'s lane, saying `saying` until it ends. Undefined when
-  it was cancelled, by a newer one or by `cancel`.
+  Run a job on `work`'s lane, saying `saying` (if any) until it ends.
+  Undefined when it was cancelled, by a newer one or by `cancel`.
   */
   private async run<Value>(
     work: Work,
-    saying: string,
+    saying: string | undefined,
     start: (lane: Lane<AudioJobs & SamplerJobs>) => Promise<JobResult<Value>>
   ): Promise<Done<Value> | undefined> {
     const { worker } = this.context.options
@@ -114,16 +129,22 @@ export class HeavyWork {
 
     // The newest goes last, so it is the one said.
     this.saying.delete(work)
-    this.saying.set(work, saying)
-    this.show()
+    if (saying !== undefined) {
+      this.saying.set(work, saying)
+      this.show()
+    }
+
     const result = await start(lane)
     if (!result.ok && result.reason === 'cancelled') {
       // Whatever took its place says so itself.
       return undefined
     }
 
-    this.saying.delete(work)
-    this.show()
+    if (saying !== undefined) {
+      this.saying.delete(work)
+      this.show()
+    }
+
     return result
   }
 
