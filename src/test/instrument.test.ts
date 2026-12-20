@@ -8,7 +8,7 @@ import {
 import { eventually } from '@gfargo/tsoundkit/testing'
 import { createAudioWorker } from '@gfargo/tsoundkit/worker'
 import { DEFAULT_NOTE } from '../sampler.js'
-import { hits, makeSampler, RATE, tones } from './helpers.js'
+import { cutAtHits, hits, makeSampler, RATE, tones } from './helpers.js'
 
 // A3, C4 and E4: an A minor chord, one note to a slice.
 const CHORD = [57, 60, 64] as const
@@ -65,7 +65,7 @@ test('with a worker, a slice’s note is found off the draw path, and is the sam
   t.teardown(async () => worker.close())
   const { sampler } = makeSampler({ worker })
   sampler.setTake({ data: tones(CHORD), sampleRate: RATE }, 'chord')
-  sampler.act('detect')
+  await cutAtHits(sampler)
   let draws = 0
   sampler.subscribe(() => {
     draws++
@@ -95,7 +95,7 @@ test('with no threads, notes are found in this one, the same', async (t) => {
   t.teardown(async () => worker.close())
   const { sampler } = makeSampler({ worker })
   sampler.setTake({ data: tones(CHORD), sampleRate: RATE }, 'chord')
-  sampler.act('detect')
+  await cutAtHits(sampler)
   t.true(sampler.noteOf(1)?.finding === true)
   t.true(await eventually(() => sampler.noteOf(1)?.finding !== true))
   await sampler.findNotes()
@@ -110,7 +110,7 @@ test('with a worker, an instrument set is saved with each slice’s note', async
   t.teardown(async () => worker.close())
   const { sampler, directory } = makeSampler({ worker })
   sampler.setTake({ data: tones(CHORD), sampleRate: RATE }, 'chord')
-  sampler.act('detect')
+  await cutAtHits(sampler)
   sampler.act('kind')
   // No slice was drawn: the save finds every note first.
   await save(sampler)

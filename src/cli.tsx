@@ -19,7 +19,6 @@ import { latencyProblem, rangeCheck } from '@gfargo/tsoundkit/settings'
 import {
   isSliceSet,
   listSliceSets,
-  loadTake,
   SLICES_DIR_VARIABLE,
   slicesDirectory,
 } from '@gfargo/tsoundkit/slices'
@@ -28,7 +27,8 @@ import meow from 'meow'
 import React from 'react'
 import { APP_NAME, openOutput, playsSound } from './audio/output.js'
 import { FLAGS, LAUNCH } from './flags.js'
-import { readSet, Sampler, type ReadSet } from './sampler.js'
+import { samplerJobs } from './jobs.js'
+import { Sampler, type ReadSet, type Take } from './sampler.js'
 import App from './ui/app.js'
 import { defaultSettingsPath, readSettings, startOptions } from './settings.js'
 import { applyKeys, helpSections } from './ui/keys.js'
@@ -204,6 +204,12 @@ if (chosen.every((recorder) => !isOnPath(recorder.command))) {
   })
 }
 
+// Heavy work (opening a take, finding hits, loops and notes, saving) runs
+// on a thread of its own, started now so the first of it doesn't wait for
+// one. runUntilExit stops it on the way out.
+const worker = createAudioWorker({ modules: [samplerJobs] })
+worker.warm()
+
 const opening = cli.input[0]
 /**
 The folder of a saved set the word names, by its folder or its name.
@@ -220,27 +226,28 @@ const setFolder = (word: string): string | undefined => {
 // The file or set to open is read first, and the terminal checked, before a
 // player starts: a file that can't be opened, or a script with no terminal,
 // is named as such without a stream player coming up and going down again.
+// It is read on the worker, into memory the worker shares, so finding hits
+// or a loop in it later sends it there without a copy.
 let first:
-  | { kind: 'take'; take: ReturnType<typeof loadTake>; name: string }
+  | { kind: 'take'; take: Take; name: string }
   | { kind: 'set'; set: ReadSet }
   | undefined
 if (opening !== undefined) {
   const folder = setFolder(opening)
-  try {
-    first =
-      folder === undefined
-        ? {
-            kind: 'take',
-            take: loadTake(opening),
-            name: path.basename(opening, path.extname(opening)),
-          }
-        : { kind: 'set', set: readSet(folder) }
-  } catch (error) {
-    fail(
-      folder === undefined
-        ? `Can't open ${opening}: ${(error as Error).message}`
-        : `Couldn't open ${path.basename(folder)}: ${(error as Error).message}`
-    )
+  if (folder === undefined) {
+    const read = await worker.run('openTake', { file: opening })
+    first = read.ok
+      ? {
+          kind: 'take',
+          take: read.value,
+          name: path.basename(opening, path.extname(opening)),
+        }
+      : fail(`Can't open ${opening}: ${read.error}`)
+  } else {
+    const read = await worker.run('openSet', { folder })
+    first = read.ok
+      ? { kind: 'set', set: read.value }
+      : fail(`Couldn't open ${path.basename(folder)}: ${read.error}`)
   }
 }
 
@@ -262,10 +269,6 @@ if (soundProblem !== undefined) {
 
 // The screen, once it is open, for Ctrl+C to close.
 const opened: { screen?: ReturnType<typeof renderApp> } = {}
-// Slices' notes are found on a thread of their own, started now so the
-// first cut doesn't wait for it. runUntilExit stops it on the way out.
-const worker = createAudioWorker()
-worker.warm()
 const sampler = new Sampler({
   worker,
   player: output.player,

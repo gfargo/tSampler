@@ -6,6 +6,7 @@ import {
   type Range,
 } from '@gfargo/tsoundkit/slices'
 import { resample } from '@gfargo/tsoundkit/wav'
+import type { HeavyWork } from './heavy-work.js'
 import { findLoop, minLoopFrames, withLoop } from './loop.js'
 import type {
   LoopAction,
@@ -22,7 +23,10 @@ The keys for an instrument's slices: moving a slice's note, marking and
 finding its loop, and hearing it held.
 */
 export class InstrumentKeys {
-  constructor(private readonly context: SamplerContext) {}
+  constructor(
+    private readonly context: SamplerContext,
+    private readonly heavy: HeavyWork
+  ) {}
 
   private get state(): SamplerState {
     return this.context.state()
@@ -184,7 +188,50 @@ export class InstrumentKeys {
       return
     }
 
-    const loop = findLoop(take.data, slice, take.sampleRate)
+    if (!this.heavy.available) {
+      this.showLoop(
+        index,
+        slice,
+        take,
+        findLoop(take.data, slice, take.sampleRate)
+      )
+      return
+    }
+
+    // Found on the worker, while keys go on working; F again cancels it.
+    const { loops } = this.state
+    void this.heavy.findLoop(take, slice).then((result) => {
+      const now = this.context.slices()[index]
+      // Cut again, loops changed, or another take since: it is for what was.
+      if (
+        result === undefined ||
+        this.state.take !== take ||
+        this.state.loops !== loops ||
+        this.state.kind !== 'instrument' ||
+        now?.start !== slice.start ||
+        now.end !== slice.end
+      ) {
+        return
+      }
+
+      this.showLoop(
+        index,
+        slice,
+        take,
+        result.ok ? result.value : findLoop(take.data, slice, take.sampleRate)
+      )
+    })
+  }
+
+  /**
+  Give slice `index` the loop found in it, or say there is none.
+  */
+  private showLoop(
+    index: number,
+    slice: Range,
+    take: Take,
+    loop: Range | undefined
+  ): void {
     if (!loop) {
       this.set({
         message: `No steady part to loop in slice ${index + 1}: mark one with { and }`,

@@ -24,6 +24,7 @@ import { MessageBoard } from '@gfargo/tsoundkit/messages'
 import { homeShort } from '@gfargo/tsoundkit/text'
 import { CannotSuspendError } from '@gfargo/tsoundkit/terminal'
 import { resample } from '@gfargo/tsoundkit/wav'
+import { HeavyWork } from './heavy-work.js'
 import { InstrumentKeys } from './instrument-keys.js'
 import { loopIn } from './loop.js'
 import { TakeRecorder } from './recording.js'
@@ -59,6 +60,7 @@ import {
   levelGain,
   NORMALIZE_PEAK,
   peakIn,
+  sharedTake,
   slicesText,
 } from './take.js'
 import { keyLabel } from './ui/keys.js'
@@ -128,6 +130,7 @@ export class Sampler {
     saveName: undefined,
     saveNameSuggested: false,
     saving: false,
+    working: undefined,
     sets: [],
     selected: 0,
     confirm: undefined,
@@ -152,6 +155,7 @@ export class Sampler {
   private readonly recorder: TakeRecorder
   private readonly saver: SetSaver
   private readonly instrumentKeys: InstrumentKeys
+  private readonly heavy: HeavyWork
   private evenStep = -1
   private columns = 72
   private playable: { take: Take; data: Float32Array } | undefined
@@ -228,7 +232,8 @@ export class Sampler {
     }
     this.recorder = new TakeRecorder(context)
     this.saver = new SetSaver(context)
-    this.instrumentKeys = new InstrumentKeys(context)
+    this.heavy = new HeavyWork(context)
+    this.instrumentKeys = new InstrumentKeys(context, this.heavy)
   }
 
   subscribe = (listener: () => void): (() => void) => {
@@ -527,6 +532,8 @@ export class Sampler {
         if (this.state.showHelp) {
           this.set({ showHelp: false })
         } else if (this.state.screen === 'open') {
+          // A set still opening stays closed.
+          this.heavy.cancel('open')
           this.options.player.stop()
           this.set({
             screen: this.state.take ? 'chop' : 'record',
@@ -647,6 +654,7 @@ export class Sampler {
   async close(): Promise<void> {
     this.closed = true
     this.confirmTwice.dispose()
+    this.heavy.cancel()
     // A save that was about to start finishes before tSampler goes.
     await this.saver.close()
     this.options.player.stop()
@@ -970,7 +978,8 @@ export class Sampler {
     this.forgetTakeWork()
     this.set({
       screen: 'chop',
-      take,
+      // Shared, the worker reads it where it is rather than a copy.
+      take: this.heavy.available ? sharedTake(take) : take,
       trim,
       markers: normalizeMarkers(markers, trim),
       gain: 1,
@@ -994,6 +1003,8 @@ export class Sampler {
   Drop what was worked out for the take that was open.
   */
   private forgetTakeWork(): void {
+    // Hits and loops still being found are for the take before.
+    this.heavy.cancel('hits', 'loop')
     this.playable = undefined
     this.onsets = new Map()
     this.pitches = new Map()
@@ -1112,11 +1123,31 @@ export class Sampler {
       return
     }
 
-    const problem = this.openSet(set.folder)
-    this.set({
-      message:
-        problem ?? `Opened ${set.name}: ${slicesText(this.slices().length)}`,
+    if (!this.heavy.available) {
+      this.set({ message: this.openSet(set.folder) ?? this.openedText(set) })
+      return
+    }
+
+    // Read on the worker, while the list still takes keys: Esc, or another
+    // set, cancels it.
+    void this.heavy.openSet(set.folder, set.name).then((opened) => {
+      if (opened === undefined || this.state.screen !== 'open') {
+        return
+      }
+
+      if (opened.ok) {
+        this.showSet(opened.value)
+        this.set({ message: this.openedText(set) })
+        return
+      }
+
+      // Not read there: read here, which says why it can't be.
+      this.set({ message: this.openSet(set.folder) ?? this.openedText(set) })
     })
+  }
+
+  private openedText(set: SliceSetEntry): string {
+    return `Opened ${set.name}: ${slicesText(this.slices().length)}`
   }
 
   private takeLength(): number {
@@ -1229,7 +1260,7 @@ export class Sampler {
   }
 
   private detect(sensitivity: number): void {
-    const { take, trim } = this.state
+    const { take, trim, markers: before } = this.state
     if (!take) {
       return
     }
@@ -1237,16 +1268,46 @@ export class Sampler {
     // Finding hits reads the whole trim, so each answer is kept for , and .
     // going back and forth.
     const key = `${sensitivity}:${trim.start}:${trim.end}`
-    let markers = this.onsets.get(key)
-    if (!markers) {
-      markers = detectOnsets(take.data, {
-        sampleRate: take.sampleRate,
+    const options = { sampleRate: take.sampleRate, sensitivity, range: trim }
+    const known = this.onsets.get(key)
+    if (known !== undefined || !this.heavy.available) {
+      this.cutAtHits(
+        key,
         sensitivity,
-        range: trim,
-      })
-      this.onsets.set(key, markers)
+        known ?? detectOnsets(take.data, options)
+      )
+      return
     }
 
+    // Found on the worker, while keys go on working; T, comma or period
+    // again cancels it.
+    void this.heavy.findHits(take, options).then((found) => {
+      const now = this.state
+      // Cut or trimmed another way since, or another take: these hits are
+      // for what was.
+      if (
+        found === undefined ||
+        now.take !== take ||
+        now.markers !== before ||
+        now.trim.start !== trim.start ||
+        now.trim.end !== trim.end
+      ) {
+        return
+      }
+
+      this.cutAtHits(
+        key,
+        sensitivity,
+        found.ok ? found.value : detectOnsets(take.data, options)
+      )
+    })
+  }
+
+  /**
+  Cut at the hits found at `sensitivity`, and keep them under `key`.
+  */
+  private cutAtHits(key: string, sensitivity: number, markers: number[]): void {
+    this.onsets.set(key, markers)
     this.set({ cutAtHits: true })
     const percent = Math.round(sensitivity * 100)
     if (markers.length === 0) {

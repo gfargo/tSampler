@@ -139,3 +139,30 @@ test('no player starts when the file is missing or there is no terminal', (t) =>
   t.regex(result.stderr, /needs an interactive terminal/v)
   t.false(fs.existsSync(marker))
 })
+
+test('a WAV file or a set given to open is read on the worker, before the terminal is asked for', (t) => {
+  const directory = temporaryFolder('tsampler-')
+  saveSliceSet(
+    'Kick and snare',
+    {
+      data: hits([0.1, 0.6]),
+      sampleRate: RATE,
+      trim: { start: 0, end: RATE },
+      markers: [RATE / 2],
+    },
+    { directory }
+  )
+  const folder = path.join(directory, 'kick-and-snare')
+  // Read: on to the terminal, which a script hasn't got.
+  for (const opening of [path.join(folder, 'take.wav'), 'kick-and-snare']) {
+    const result = run(cli, ['--folder', directory, opening])
+    t.is(result.status, 1)
+    t.regex(result.stderr, /needs an interactive terminal/v)
+  }
+
+  // A set that can't be read is named as it was before.
+  fs.rmSync(path.join(folder, 'take.wav'))
+  const result = run(cli, ['--folder', directory, 'kick-and-snare'])
+  t.is(result.status, 1)
+  t.is(result.stderr.trim(), "Couldn't open kick-and-snare: not found")
+})

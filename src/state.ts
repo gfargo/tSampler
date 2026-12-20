@@ -7,8 +7,10 @@ import {
 } from '@gfargo/tsoundkit/slices'
 import type { ConfirmTwiceOptions } from '@gfargo/tsoundkit/confirm'
 import type { KeyEventType } from '@gfargo/tsoundkit/key-tracker'
-import type { AudioWorker } from '@gfargo/tsoundkit/worker'
+import type { AudioJobs } from '@gfargo/tsoundkit/worker'
+import type { WorkerPool } from '@gfargo/tsoundkit/worker-pool'
 import type { Playing, PlayOptions } from './audio/player.js'
+import type { SamplerJobs } from './jobs.js'
 import { loopIn } from './loop.js'
 
 export type Screen = 'record' | 'chop' | 'open'
@@ -103,6 +105,11 @@ export type SamplerState = {
   A save is under way: keys wait until it is done.
   */
   readonly saving: boolean
+  /**
+  What is being worked out on the worker while keys go on working, such
+  as "Finding hits…", for the message line.
+  */
+  readonly working: string | undefined
   readonly sets: readonly SliceSetEntry[]
   readonly selected: number
   readonly confirm: Confirm | undefined
@@ -196,18 +203,22 @@ export type SamplerOptions = {
   */
   defer?: (run: () => void) => void
   /**
-  Finds slices' notes and saves sets off the main thread, so drawing a
-  slice or saving a long take never holds up the sound or the keys:
-  tSoundKit's audio worker. Without it a note is found the first time its
-  slice is drawn, and a set is saved on the main thread between turns.
+  Opens sets, finds hits, loops and slices' notes, and saves sets off the
+  main thread, so none of it holds up the sound or the keys on a long take:
+  tSoundKit's audio worker, with tSampler's own jobs (`samplerJobs`). Without
+  it all of that happens here, and a note is found the first time its slice
+  is drawn.
   */
   worker?: PitchWorker
 }
 
 /**
-What finds notes and saves sets off the main thread.
+What does tSampler's heavy work off the main thread.
 */
-export type PitchWorker = Pick<AudioWorker, 'run'>
+export type PitchWorker = Pick<
+  WorkerPool<AudioJobs & SamplerJobs>,
+  'run' | 'lane'
+>
 
 /**
 The cuts, trim and levels: what Backspace takes back and a save keeps.

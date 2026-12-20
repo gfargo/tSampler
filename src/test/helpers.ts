@@ -1,10 +1,12 @@
-import { temporaryFolder } from '@gfargo/tsoundkit/testing'
+import { eventually, temporaryFolder } from '@gfargo/tsoundkit/testing'
+import { createAudioWorker } from '@gfargo/tsoundkit/worker'
 import type {
   RecordingEnd,
   Recording,
   StartedRecording,
 } from '@gfargo/tsoundkit/record'
 import type { Playing, PlayOptions } from '../audio/player.js'
+import { samplerJobs } from '../jobs.js'
 import {
   Sampler,
   type SamplerOptions,
@@ -197,4 +199,26 @@ export const makeSampler = (
   })
   sampler.setColumns(80)
   return { sampler, player, recorder, directory, quits: () => quits }
+}
+
+/**
+The audio worker with tSampler's own jobs, as tsampler starts it.
+`inline` runs the jobs on this thread, one per timer tick, as where there
+are no threads.
+*/
+export const samplerWorker = (inline = false) =>
+  createAudioWorker({ modules: [samplerJobs], inline })
+
+/**
+Resolves once nothing is being worked out on the worker.
+*/
+export const idle = async (sampler: Sampler): Promise<boolean> =>
+  eventually(() => sampler.getState().working === undefined)
+
+/**
+T, and wait for the hits, found here or on the worker.
+*/
+export const cutAtHits = async (sampler: Sampler): Promise<void> => {
+  sampler.act('detect')
+  await idle(sampler)
 }

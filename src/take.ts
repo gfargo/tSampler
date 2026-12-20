@@ -1,5 +1,6 @@
 import process from 'node:process'
 import { normalizeMarkers, type Range } from '@gfargo/tsoundkit/slices'
+import type { Take } from './state.js'
 
 /**
 The order E steps through.
@@ -196,3 +197,23 @@ export const fitMarkers = (markers: readonly number[], trim: Range): number[] =>
       marker - trim.start >= MIN_SLICE_FRAMES &&
       trim.end - marker >= MIN_SLICE_FRAMES
   )
+
+/**
+`take` with its audio in shared memory, so posting it to a worker thread
+hands the thread the same memory rather than a copy: finding hits or a
+loop in a long take then holds nothing up here. As it is where there is no
+shared memory (a browser page that isn't cross-origin isolated), or it is
+shared already.
+*/
+export const sharedTake = <Shared extends Take>(take: Shared): Shared => {
+  if (
+    typeof SharedArrayBuffer !== 'function' ||
+    take.data.buffer instanceof SharedArrayBuffer
+  ) {
+    return take
+  }
+
+  const data = new Float32Array(new SharedArrayBuffer(take.data.byteLength))
+  data.set(take.data)
+  return { ...take, data }
+}

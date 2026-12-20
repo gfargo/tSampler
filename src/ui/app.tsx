@@ -1081,21 +1081,29 @@ export default function App({
     state.saveName === undefined &&
     state.message === undefined &&
     !state.saving &&
+    state.working === undefined &&
     problem === undefined &&
     !state.showHelp &&
     state.screen === 'chop' &&
     state.take !== undefined &&
     sampler.slices().length === 1
   if (state.saveName === undefined) {
-    // Keys work while a set saves; what they say goes after "Saving…".
-    const text = state.saving
-      ? [
-          'Saving…',
-          ...(state.message === undefined || state.message.startsWith('Saving')
-            ? []
-            : [state.message]),
-        ].join('  ')
-      : state.message
+    // Keys work while a set saves, or the worker finds hits; what they say
+    // goes after "Saving…" or "Finding hits…".
+    const busy = [
+      ...(state.saving ? ['Saving…'] : []),
+      ...(state.working === undefined ? [] : [state.working]),
+    ]
+    const text =
+      busy.length > 0
+        ? [
+            ...busy,
+            ...(state.message === undefined ||
+            state.message.startsWith('Saving')
+              ? []
+              : [state.message]),
+          ].join('  ')
+        : state.message
     if (showsCutHint) {
       message = <Line segments={cutHint(inner)} />
     } else if (text === undefined) {
