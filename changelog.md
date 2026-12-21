@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.15.3](https://github.com/gfargo/tSampler/compare/v0.15.2...v0.15.3) (2026-12-21)
+
+
+### 📝 Documentation
+
+* say --help lists the keys you set ([#71](https://github.com/gfargo/tSampler/issues/71)) ([022e79e](https://github.com/gfargo/tSampler/commit/022e79e9c8dd76174574764d35e39707eef3edb1))
+
 ## [0.15.2](https://github.com/gfargo/tSampler/compare/v0.15.1...v0.15.2) (2026-12-20)
 
 
