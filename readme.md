@@ -208,7 +208,7 @@ The actions tSampler has are `record` (`Enter`), `playStop` (`Space`), `takeBack
 - A key tSampler already uses: the slice keys `1` to `0`, its letters (`P`, `M`, `X`, `T`, `E`, `I`, `O`, `Z`, `N`, `K`, `F`, `H`, `S` and `L`, with or without Shift), `[` `]` `{` `}` `-` `=` `,` `.`, the arrows, `Tab`, or another shared action's key. tSampler says which, when it starts, and the action keeps its own key.
 - Actions tSampler doesn't have (`takeBackLayer`, `tempoDown`, `tempoUp`, `tapTempo`, `click`, `quantize`, `snapLoop`, `exportMidi`) and names that aren't actions.
 
-The footer, the help and the messages show the keys as you set them; `tsampler --help` lists the defaults. In the name prompt after `S`, `Enter` and `Esc` keep their usual meaning (`Esc` cancels the name), and `Ctrl+C` quits from there as it does anywhere else, asking first while the slices aren't saved. In the Load list `Enter` still opens the set.
+The footer, the help and the messages show the keys as you set them; `tsampler --help` lists them too. In the name prompt after `S`, `Enter` and `Esc` keep their usual meaning (`Esc` cancels the name), and `Ctrl+C` quits from there as it does anywhere else, asking first while the slices aren't saved. In the Load list `Enter` still opens the set.
 
 ## Recording tools
 
