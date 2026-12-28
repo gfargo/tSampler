@@ -177,4 +177,17 @@ test('an empty --midi is refused, and the help explains MIDI', (t) => {
   const { stdout } = run(bin, ['--help'])
   t.regex(stdout, /--midi +MIDI keyboards and pads/v)
   t.regex(stdout, /slice 1 on middle C/v)
+  // TMusic reads the --midi entry for this, to share one controller out.
+  const entry = stdout
+    .split(/^ {4}(?=--)/mv)
+    .find((each) => each.startsWith('--midi '))
+  t.regex(entry!, /auto:pads/v)
+})
+
+test('--midi takes parts of a controller, and refuses ones there are not', (t) => {
+  const refused = run(cli, ['--midi', 'auto:drums'])
+  t.is(refused.status, 1)
+  t.regex(refused.stderr, /--midi can only listen to keys, pads, knobs/v)
+  const taken = run(cli, ['--midi', 'auto:pads'])
+  t.regex(taken.stderr, /needs an interactive terminal/v)
 })

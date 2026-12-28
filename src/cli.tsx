@@ -33,6 +33,7 @@ import React from 'react'
 import { APP_NAME, openOutput, playsSound } from './audio/output.js'
 import { FLAGS, LAUNCH } from './flags.js'
 import { samplerJobs } from './jobs.js'
+import { MIDI_PARTS, partsProblem } from './midi-notes.js'
 import { Sampler, type ReadSet, type Take } from './sampler.js'
 import App from './ui/app.js'
 import { defaultSettingsPath, readSettings, startOptions } from './settings.js'
@@ -75,7 +76,9 @@ const helpText = (): string =>
                         or the ${SLICES_DIR_VARIABLE} environment variable)
     --midi              MIDI keyboards and pads to play the slices from: auto
                         (default: every one plugged in, now or later), off,
-                        or part of a device's name, such as --midi mpk
+                        or part of a device's name, such as --midi mpk.
+                        Name the parts to play from after a colon, such
+                        as auto:pads or mpk:keys+pads
     --no-fx             Don't send to tFx (sends only while tFx is running)
     --theme             Colours for a dark or light background: auto (asks
                         the terminal), dark or light (default auto)
@@ -99,9 +102,10 @@ ${settingsHelpText({
 
   MIDI
     A hits set plays a slice at each note: slice 1 on middle C (note 60) and
-    up from there. Pads on channel 10 play slice 1 on note 36 and up from
-    there; on other channels notes 36 to 59 play slices 1 to 24. An instrument plays the notes you strike, for as long as you hold
-    them or the sustain pedal. How hard you strike sets how loud.
+    up from there. Pads play slice 1 on note 36 and up from there, and so do
+    the keys below middle C. An instrument plays the notes you strike, for
+    as long as you hold them or the sustain pedal. How hard you strike sets
+    how loud.
 ${keysHelpText(helpSections(), { keyWidth: 20 })}
 `
 
@@ -303,9 +307,15 @@ if (soundProblem !== undefined) {
 // MIDI can't load, tSampler says so only when a device was asked for by name.
 const { input: midi, problem: noMidi } = await openMidiInput({
   want: options.midi,
+  only: MIDI_PARTS,
 })
 if (noMidi !== undefined) {
   problems.push({ id: 'midi', text: noMidi })
+}
+
+const noParts = partsProblem(midi?.listensTo)
+if (noParts !== undefined) {
+  problems.push({ id: 'midi-parts', text: noParts })
 }
 
 // The screen, once it is open, for Ctrl+C to close.

@@ -1,13 +1,19 @@
 import test from 'ava'
 import { eventually, plain } from '@gfargo/tsoundkit/testing'
-import type {
-  MidiInputEvent,
-  MidiInputListener,
+import {
+  MidiInput,
+  type MidiInputEvent,
+  type MidiInputListener,
 } from '@gfargo/tsoundkit/midi-input'
 import { render } from 'ink-testing-library'
 import React from 'react'
 import { SlicePlayer } from '../audio/player.js'
-import { PADS_CHANNEL, sliceForNote, velocityGain } from '../midi-notes.js'
+import {
+  MIDI_PARTS,
+  partsProblem,
+  sliceForNote,
+  velocityGain,
+} from '../midi-notes.js'
 import App from '../ui/app.js'
 import { hits, makeSampler, RATE, samplerWorker, tones } from './helpers.js'
 
@@ -54,7 +60,7 @@ const withInstrument = (options?: Parameters<typeof makeSampler>[0]) => {
 }
 
 test('each note plays one slice: keys from middle C, pads from 36', (t) => {
-  const slice = (note: number) => sliceForNote({ note, channel: 0 })
+  const slice = (note: number) => sliceForNote({ note, source: 'keys' })
   t.is(slice(60), 0)
   t.is(slice(61), 1)
   t.is(slice(123), 63)
@@ -63,18 +69,112 @@ test('each note plays one slice: keys from middle C, pads from 36', (t) => {
   t.is(slice(35), undefined)
 })
 
-test('pads on the drum channel go straight up from 36, past middle C', (t) => {
-  const slice = (note: number) => sliceForNote({ note, channel: PADS_CHANNEL })
+test('pads go straight up from 36, past middle C', (t) => {
+  const slice = (note: number) => sliceForNote({ note, source: 'pads' })
   t.is(slice(36), 0)
   t.is(slice(51), 15)
   t.is(slice(60), 24)
   t.is(slice(99), 63)
   t.is(slice(35), undefined)
   const { sampler, player } = withHits()
-  sampler.playMidi({ ...on(39), channel: PADS_CHANNEL } as MidiInputEvent)
+  sampler.playMidi({ ...on(39), source: 'pads' } as MidiInputEvent)
   t.is(player.played[0]?.options.label, '4')
-  sampler.playMidi({ ...on(60), channel: PADS_CHANNEL } as MidiInputEvent)
+  sampler.playMidi({ ...on(60), source: 'pads' } as MidiInputEvent)
   t.is(sampler.getState().message, 'There is no slice 25')
+})
+
+/**
+A listener with one device, `name`, and what plays it.
+*/
+const listenTo = (name: string, want?: string) => {
+  let play: ((delta: number, bytes: number[]) => void) | undefined
+  class Input {
+    getPortCount() {
+      return 1
+    }
+
+    getPortName() {
+      return name
+    }
+
+    openPort() {
+      // Nothing to open.
+    }
+
+    destroy() {
+      // Nothing to close.
+    }
+
+    on(_: 'message', listener: (delta: number, bytes: number[]) => void) {
+      play = listener
+    }
+  }
+
+  const input = new MidiInput({ Input }, { want, only: MIDI_PARTS })
+  return {
+    input,
+    send(...bytes: number[]) {
+      play?.(0, bytes)
+    },
+  }
+}
+
+const LAUNCHKEY = 'Launchkey MK3 49 LKMK3 MIDI Out'
+
+test('a Launchkey’s pads and keys play their slices', (t) => {
+  const { input, send } = listenTo(LAUNCHKEY)
+  const slices: Array<number | undefined> = []
+  input.listen({
+    event(event) {
+      if (event.type === 'noteOn') {
+        slices.push(sliceForNote(event)! + 1)
+      }
+    },
+  })
+  // As recorded from one: the bottom row from the left, then the top row.
+  for (const note of [
+    36, 37, 38, 39, 44, 45, 46, 47, 40, 41, 42, 43, 48, 49, 50, 51,
+  ]) {
+    send(0x99, note, 100)
+    send(0x99, note, 0)
+  }
+
+  t.deepEqual(slices, [1, 2, 3, 4, 9, 10, 11, 12, 5, 6, 7, 8, 13, 14, 15, 16])
+  slices.length = 0
+  // The pads' second bank, middle C on the keys, and the lowest key.
+  for (const [status, note] of [
+    [0x99, 60],
+    [0x90, 60],
+    [0x90, 36],
+  ] as const) {
+    send(status, note, 100)
+  }
+
+  t.deepEqual(slices, [25, 1, 1])
+  input.close()
+})
+
+test('with auto:pads only the pads play', (t) => {
+  const { input, send } = listenTo(LAUNCHKEY, 'auto:pads')
+  const heard: string[] = []
+  input.listen({
+    event(event) {
+      heard.push(event.type)
+    },
+  })
+  send(0x90, 60, 100)
+  send(0xb0, 64, 127)
+  send(0xb0, 21, 5)
+  t.deepEqual(heard, [])
+  send(0x99, 36, 100)
+  t.deepEqual(heard, ['noteOn'])
+  input.close()
+})
+
+test('a setting with no keys or pads in it says it plays nothing', (t) => {
+  t.is(partsProblem(), undefined)
+  t.is(partsProblem(['knobs', 'pads']), undefined)
+  t.regex(partsProblem(['knobs', 'faders'])!, /not knobs or faders/v)
 })
 
 test('the hardest strike is as loud as the computer’s keys', (t) => {
@@ -215,6 +315,7 @@ test('with a worker, the notes are found before a key needs them', async (t) => 
   t.is(player.played.length, 0)
   t.regex(sampler.getState().message!, /Finding the slices’ notes/v)
   t.true(await eventually(() => sampler.noteOf(1)?.note === 69))
+  t.true(await eventually(() => sampler.getState().message === undefined))
   sampler.playMidi(on(60))
   t.is(player.played.length, 1)
   await worker.close()
