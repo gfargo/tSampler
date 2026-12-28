@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.16.1](https://github.com/gfargo/tSampler/compare/v0.16.0...v0.16.1) (2026-12-28)
+
+
+### 🐞 Bug Fixes
+
+* leave out MIDI notes played while the app is suspended ([#76](https://github.com/gfargo/tSampler/issues/76)) ([c4f6e5f](https://github.com/gfargo/tSampler/commit/c4f6e5fcccbdf04372c29ffefe28799207ab52cc))
+
 ## [0.16.0](https://github.com/gfargo/tSampler/compare/v0.15.3...v0.16.0) (2026-12-28)
 
 
