@@ -6,14 +6,17 @@ import {
   type HeaderPart,
   type SoundState,
 } from '@gfargo/tsoundkit/header'
+import { midiPart } from '@gfargo/tsoundkit/midi-input'
 import { truncateCells } from '@gfargo/tsoundkit/text'
 import { ink } from '@gfargo/tsoundkit/theme'
 
 /**
 The header's parts: the app, the screen, the take's name and kind and
 whether it is saved, then only what is unusual (tSoundKit's header rules):
-no sound, and "→ tFx" while tFx plays the sound. The sound part is a
-problem and never dropped; the tFx part drops first, then the kind, and
+no sound, the MIDI device that plays it, and "→ tFx" while tFx plays the
+sound. The sound part is a
+problem and never dropped; the tFx part drops first, then the MIDI device,
+then the kind, and
 the name takes a short form before the line is cut.
 */
 export const headerPartsOf = ({
@@ -24,6 +27,7 @@ export const headerPartsOf = ({
   soundOn,
   sound,
   sends,
+  midi = [],
   fx,
 }: {
   readonly screen: string
@@ -40,6 +44,10 @@ export const headerPartsOf = ({
   The sound goes only to tFx, as with `--output none`.
   */
   readonly sends?: boolean
+  /**
+  The MIDI devices that play the slices, by name.
+  */
+  readonly midi?: readonly string[]
   readonly fx?: HubState
 }): HeaderPart[] =>
   headerParts([
@@ -54,6 +62,7 @@ export const headerPartsOf = ({
       instrument && { text: 'instrument', dim: true, drop: 2 },
     name !== undefined && dirty && { text: '(not saved)', color: 'wait' },
     soundPartOf({ soundOn, sound, sends, fx }),
+    midiPart(midi),
     fxPart(fx),
   ])
 

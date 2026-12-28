@@ -1,4 +1,5 @@
 import { cellWidth } from '@gfargo/tsoundkit/text'
+import type { SliceKind } from '@gfargo/tsoundkit/slices'
 import type { Segment } from './waveform.js'
 
 /**
@@ -54,3 +55,13 @@ export const cutHint = (width: number): Segment[] => {
         : { text: part, style: { dim: true } }
     )
 }
+
+/**
+What a MIDI keyboard or pads do here, under the help's keys.
+*/
+export const midiNote = (devices: readonly string[], kind: SliceKind): string =>
+  `MIDI: ${devices.join(', ')} ${
+    kind === 'instrument'
+      ? 'plays the instrument, for as long as you hold a key or the pedal.'
+      : 'plays slice 1 on middle C (note 60) and up from there. Pads play slice 1 on note 36 and up.'
+  }`

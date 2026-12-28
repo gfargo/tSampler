@@ -16,6 +16,7 @@ Record a take from your mic, or open a WAV file, trim it, and chop it into slice
 - **Cut at every hit**, with a sensitivity you can turn up and down, or into 2, 4, 8 or 16 equal slices
 - **Cut by hand** with a cursor that snaps to the nearest zero crossing, so slices don't click
 - **Play any slice** from `1`–`0` or under the cursor, with the playing slice lit up and a playhead that shows where it is
+- **MIDI keyboards and pads**: plug one in and play the slices, as hard as you strike them
 - **Saved sets** of `take.wav`, `01.wav`, `02.wav`… and a `slices.json` you can open again to recut
 - **Even levels**: bring a soft hit and a loud one to the same peak, so the pads in tDrums match without fixing each by hand
 - **Hits or an instrument**: save a set as one-shots for pads, or as notes to play from a keyboard, with each slice's note found for you
@@ -97,6 +98,28 @@ A window smaller than 50×16 shows what it needs instead, and only `Ctrl+C`, `Ct
 
 If you try to record, load or quit with slices you haven't saved, or quit while recording, tSampler asks first: press the same key again within a few seconds to go on, or `S` to save. Any other key, or the wait, takes the question back, and holding a key down never answers it. `\` asks the same way before it clears every cut. While a take is coming in, only `Enter` (to stop), `Esc`, `?` (or `/`) and `Ctrl+C` do anything. While the help is open, keys behind it wait until it closes, except `Enter`, which still stops a recording.
 
+### MIDI keyboards and pads
+
+Plug in a MIDI keyboard or pads, before or after you start tSampler, and play the slices of the take you have open: the header names the device (`midi: MPK mini`). How hard you strike sets how loud, and the hardest strike plays a slice as loud as the number keys do.
+
+What a note plays depends on the kind of set (`K` switches it, see [Hits and instruments](#hits-and-instruments)):
+
+- **Hits**: each note plays one slice, all the way through, whether or not you hold it.
+
+  | Channel   | Notes                | Slices  | For                                                                                            |
+  | --------- | -------------------- | ------- | ---------------------------------------------------------------------------------------------- |
+  | 10        | 36 and up            | 1 to 64 | Pads, which mostly play here: 16 pads are slices 1 to 16, and a second bank goes on from there |
+  | Any other | 60 (middle C) and up | 1 to 64 | Keyboards: the same keys as when tPiano plays a set a slice to a key                           |
+  | Any other | 36 to 59             | 1 to 24 | Pads set to another channel, and the keys below middle C                                       |
+
+- **An instrument**: each note, from keys or pads, plays at its own pitch, from the slice whose note is nearest, up to three octaves away, as tPiano will play the set once it's saved. A slice with a loop goes round it while you hold the key. The note stops when you let go, or when the sustain pedal comes up.
+
+tSampler plays one sound at a time, from MIDI as from the keys, so a new note cuts off the one before and chords don't sound. MIDI notes do nothing while the mic is recording, while `S` asks for a name, and while the help or the Load list is open. `Esc`, suspending and pulling the device out end a held note. Knobs and the pitch wheel do nothing.
+
+tSampler listens to every MIDI device unless you choose: `--midi mpk` listens only to devices with that in their name, and `--midi off` to none. Keep the choice as `midi` in the [settings file](#settings). If a device by that name isn't there, tSampler says which ones are, and connects once it's plugged in.
+
+MIDI comes from [`@julusian/midi`](https://github.com/Julusian/node-midi), a native module that npm installs where it can. Where it can't, tSampler works without MIDI. On Linux it needs ALSA's sequencer (`/dev/snd/seq`; `sudo modprobe snd-seq` if it's missing).
+
 ### Hits and instruments
 
 A set is written on a thread of its own, so the keys and the sound carry on while it saves: the message line says `Saving…`, `S` again says the last one is still saving, and quitting waits for the save to finish. The set appears only once every file is written, so a save that's stopped part way leaves nothing half-done.
@@ -136,18 +159,19 @@ Saving under the name of the set you opened (its folder's name) replaces it. Any
 
 ## Options
 
-| Option             | What it does                                                              |
-| ------------------ | ------------------------------------------------------------------------- |
-| `--input`, `-i`    | Recorder to use: `parecord`, `arecord`, `sox`, `ffmpeg` or `ffmpeg-alsa`  |
-| `--record-command` | Your own command that records raw 16-bit little-endian audio to stdout    |
-| `--output`         | Sound output to use (`pacat`, `aplay`, `sox`, `ffplay`, …), or `none`     |
-| `--stream`         | Your own command that plays raw 16-bit little-endian audio from stdin     |
-| `--latency`        | Output latency in seconds                                                 |
-| `--rate`           | Sample rate to record at, 8000 to 192000 (default 44100)                  |
-| `--max`            | Longest recording in seconds, up to 600                                   |
-| `--folder`         | Where sets are saved and loaded                                           |
-| `--no-fx`          | Don't send to tFx (it sends only while tFx is running)                    |
-| `--theme`          | Colours for a dark or light background: `auto` (default), `dark`, `light` |
+| Option             | What it does                                                                                                |
+| ------------------ | ----------------------------------------------------------------------------------------------------------- |
+| `--input`, `-i`    | Recorder to use: `parecord`, `arecord`, `sox`, `ffmpeg` or `ffmpeg-alsa`                                    |
+| `--record-command` | Your own command that records raw 16-bit little-endian audio to stdout                                      |
+| `--output`         | Sound output to use (`pacat`, `aplay`, `sox`, `ffplay`, …), or `none`                                       |
+| `--stream`         | Your own command that plays raw 16-bit little-endian audio from stdin                                       |
+| `--latency`        | Output latency in seconds                                                                                   |
+| `--rate`           | Sample rate to record at, 8000 to 192000 (default 44100)                                                    |
+| `--max`            | Longest recording in seconds, up to 600                                                                     |
+| `--folder`         | Where sets are saved and loaded                                                                             |
+| `--midi`           | MIDI devices to play from: `auto` (default), `off` or part of a name (see [MIDI](#midi-keyboards-and-pads)) |
+| `--no-fx`          | Don't send to tFx (it sends only while tFx is running)                                                      |
+| `--theme`          | Colours for a dark or light background: `auto` (default), `dark`, `light`                                   |
 
 `{rate}` and `{channels}` in a custom command are filled in for you:
 
@@ -188,6 +212,7 @@ If `XDG_CONFIG_HOME` is set, the folder is `$XDG_CONFIG_HOME/tsampler` on any pl
 | `stream`       | `--stream`  | A command that plays raw audio from stdin                                                                                                                                             |
 | `latency`      | `--latency` | Output latency in seconds, 0 to 2                                                                                                                                                     |
 | `playerBuffer` |             | Makes the sound player's buffer bigger, 1 to 4 times (1 unless set): `2` doubles it, and the delay it adds, for fewer dropouts on a slow or busy machine; ffplay has no buffer to set |
+| `midi`         | `--midi`    | `auto` (the default) for every MIDI device, `off` for none, or part of a device's name (see [MIDI keyboards and pads](#midi-keyboards-and-pads))                                      |
 | `keys`         |             | Your own keys for the shared actions, such as `{"record": "r"}` (see [Moving the keys](#moving-the-keys))                                                                             |
 | `theme`        | `--theme`   | `auto` (the default) asks the terminal, `dark` or `light` picks the colours                                                                                                           |
 
@@ -240,7 +265,7 @@ yarn test     # build, then run the tests
 yarn lint     # prettier and xo
 ```
 
-- Recording, trimming, finding hits, cutting and saving slice sets come from [tSoundKit](https://github.com/gfargo/tSoundKit) (`@gfargo/tsoundkit/record` and `@gfargo/tsoundkit/slices`), and finding a slice's note from `@gfargo/tsoundkit/instrument`, so any of the apps can use them.
+- Recording, trimming, finding hits, cutting and saving slice sets come from [tSoundKit](https://github.com/gfargo/tSoundKit) (`@gfargo/tsoundkit/record` and `@gfargo/tsoundkit/slices`), and finding a slice's note from `@gfargo/tsoundkit/instrument`, and MIDI devices from `@gfargo/tsoundkit/midi-input`, so any of the apps can use them.
 - `src/sampler.ts` is the sampler itself, with no UI: the Ink app in `src/ui` only renders its state and sends it keys.
 - `src/audio` holds the slice player and the sound output.
 

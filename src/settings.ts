@@ -1,3 +1,4 @@
+import { MIDI_AUTO } from '@gfargo/tsoundkit/midi-input'
 import {
   loadSettings,
   mergeOptions,
@@ -19,11 +20,12 @@ const SHARED = sharedSettings([
   'latency',
   'playerBuffer',
   'keys',
+  'midi',
 ])
 
 /**
 What `settings.json` can hold: the sound output, its latency and buffer, the
-keys for the shared actions, and the colours: `auto` (the default) asks the
+keys for the shared actions, the MIDI devices to play from, and the colours: `auto` (the default) asks the
 terminal, `dark` or `light` picks them.
 */
 export const SETTINGS = {
@@ -74,6 +76,11 @@ export type StartOptions = {
   stream: string | undefined
   latency: number | undefined
   playerBuffer: number | undefined
+  /**
+  Which MIDI devices play the slices: `auto` for all of them, `off` for
+  none, or part of a device's name.
+  */
+  midi: string
   theme: ThemeSetting
 }
 
@@ -82,6 +89,7 @@ export const DEFAULT_OPTIONS: StartOptions = {
   stream: undefined,
   latency: undefined,
   playerBuffer: undefined,
+  midi: MIDI_AUTO,
   theme: 'auto',
 }
 

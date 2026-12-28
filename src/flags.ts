@@ -11,6 +11,7 @@ export const FLAGS = {
   rate: { type: 'number', default: 44_100 },
   max: { type: 'number' },
   folder: { type: 'string' },
+  midi: { type: 'string' },
   fx: { type: 'boolean', default: true },
   // No default, so the settings file's theme counts when it isn't typed.
   theme: { type: 'string' },

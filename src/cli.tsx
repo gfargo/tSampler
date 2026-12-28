@@ -7,6 +7,7 @@ import {
   keysHelpText,
   settingsHelpText,
 } from '@gfargo/tsoundkit/help-text'
+import { midiReason, openMidiInput } from '@gfargo/tsoundkit/midi-input'
 import { renderApp } from '@gfargo/tsoundkit/start'
 import { runUntilExit } from '@gfargo/tsoundkit/terminal'
 import { createAudioWorker } from '@gfargo/tsoundkit/worker'
@@ -72,6 +73,9 @@ const helpText = (): string =>
     --max               Longest recording in seconds (default ${MAX_RECORD_SECONDS})
     --folder            Where slice sets are saved (default: ${slicesDirectory()},
                         or the ${SLICES_DIR_VARIABLE} environment variable)
+    --midi              MIDI keyboards and pads to play the slices from: auto
+                        (default: every one plugged in, now or later), off,
+                        or part of a device's name, such as --midi mpk
     --no-fx             Don't send to tFx (sends only while tFx is running)
     --theme             Colours for a dark or light background: auto (asks
                         the terminal), dark or light (default auto)
@@ -79,7 +83,7 @@ const helpText = (): string =>
 ${settingsHelpText({
   boundKeys: true,
   file: defaultSettingsPath(),
-  flags: ['output', 'stream', 'latency'],
+  flags: ['output', 'stream', 'latency', 'midi'],
   keysExample: { action: 'record', key: 'r' },
 })}
 
@@ -92,6 +96,12 @@ ${settingsHelpText({
     S saves the take and its slices in a folder of their own: take.wav,
     01.wav, 02.wav, ... and slices.json, in the folder every tSoundKit app
     shares, ready for the other apps to use.
+
+  MIDI
+    A hits set plays a slice at each note: slice 1 on middle C (note 60) and
+    up from there. Pads on channel 10 play slice 1 on note 36 and up from
+    there; on other channels notes 36 to 59 play slices 1 to 24. An instrument plays the notes you strike, for as long as you hold
+    them or the sustain pedal. How hard you strike sets how loud.
 ${keysHelpText(helpSections(), { keyWidth: 20 })}
 `
 
@@ -143,6 +153,11 @@ if (flags.theme !== undefined && !isThemeSetting(flags.theme)) {
 const latency = latencyProblem(flags.latency)
 if (latency !== undefined) {
   fail(latency)
+}
+
+const midiProblem = midiReason(flags.midi)
+if (midiProblem !== undefined) {
+  fail(`--midi ${midiProblem}`)
 }
 
 const problem =
@@ -203,6 +218,7 @@ const options = startOptions(
     output: flags.output,
     stream: flags.stream,
     latency: flags.latency,
+    midi: flags.midi,
     theme: flags.theme,
   }
 )
@@ -283,6 +299,15 @@ if (soundProblem !== undefined) {
   problems.push({ id: 'sound', text: soundProblem })
 }
 
+// MIDI keyboards and pads play the slices, those plugged in later too. Where
+// MIDI can't load, tSampler says so only when a device was asked for by name.
+const { input: midi, problem: noMidi } = await openMidiInput({
+  want: options.midi,
+})
+if (noMidi !== undefined) {
+  problems.push({ id: 'midi', text: noMidi })
+}
+
 // The screen, once it is open, for Ctrl+C to close.
 const opened: { screen?: ReturnType<typeof renderApp> } = {}
 const sampler = new Sampler({
@@ -332,12 +357,15 @@ opened.screen = renderApp(
     output={output}
     sends={output.sends === true}
     send={output.send}
+    midi={midi}
     directory={directory}
   />
 )
 // However it ends (Ctrl+C, a signal, a closed window, an error), the
 // recorder is stopped and the sound closed before the process exits.
 await runUntilExit(opened.screen, async () => {
+  // An open device would keep the process alive.
+  midi?.close()
   await sampler.close()
   output.close()
 })
