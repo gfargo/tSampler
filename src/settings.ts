@@ -25,7 +25,8 @@ const SHARED = sharedSettings([
 
 /**
 What `settings.json` can hold: the sound output, its latency and buffer, the
-keys for the shared actions, the MIDI devices to play from, and the colours: `auto` (the default) asks the
+keys for the shared actions, the MIDI devices to play from, and the
+colours: `auto` (the default) asks the
 terminal, `dark` or `light` picks them.
 */
 export const SETTINGS = {
@@ -78,7 +79,8 @@ export type StartOptions = {
   playerBuffer: number | undefined
   /**
   Which MIDI devices play the slices: `auto` for all of them, `off` for
-  none, or part of a device's name.
+  none, or part of a device's name, with the parts of it to listen to after
+  a colon, as in `auto:pads`.
   */
   midi: string
   theme: ThemeSetting

@@ -28,7 +28,7 @@ import { resample } from '@gfargo/tsoundkit/wav'
 import { HeavyWork } from './heavy-work.js'
 import { InstrumentKeys } from './instrument-keys.js'
 import { loopIn } from './loop.js'
-import { MidiNotes } from './midi-notes.js'
+import { FINDING_NOTES, MidiNotes } from './midi-notes.js'
 import { TakeRecorder } from './recording.js'
 import { SetSaver } from './save.js'
 import { readSet, type ReadSet } from './sets.js'
@@ -404,7 +404,11 @@ export class Sampler {
       }
     }
 
-    this.set({})
+    this.set(
+      this.state.message === FINDING_NOTES && this.finding.size === 0
+        ? { message: undefined }
+        : {}
+    )
   }
 
   /**
@@ -507,9 +511,7 @@ export class Sampler {
       const key = `${start}:${end}`
       return !this.pitches.has(key) && !this.finding.has(key)
     })
-    if (wanted.length > 0) {
-      void this.findOnWorker(take, wanted)
-    }
+    void this.findOnWorker(take, wanted)
   }
 
   /**

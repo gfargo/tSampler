@@ -106,17 +106,26 @@ What a note plays depends on the kind of set (`K` switches it, see [Hits and ins
 
 - **Hits**: each note plays one slice, all the way through, whether or not you hold it.
 
-  | Channel   | Notes                | Slices  | For                                                                                            |
-  | --------- | -------------------- | ------- | ---------------------------------------------------------------------------------------------- |
-  | 10        | 36 and up            | 1 to 64 | Pads, which mostly play here: 16 pads are slices 1 to 16, and a second bank goes on from there |
-  | Any other | 60 (middle C) and up | 1 to 64 | Keyboards: the same keys as when tPiano plays a set a slice to a key                           |
-  | Any other | 36 to 59             | 1 to 24 | Pads set to another channel, and the keys below middle C                                       |
+  | From | Notes                | Slices  |                                                                  |
+  | ---- | -------------------- | ------- | ---------------------------------------------------------------- |
+  | Pads | 36 and up            | 1 to 64 | 16 pads are slices 1 to 16, and a second bank goes on from there |
+  | Keys | 60 (middle C) and up | 1 to 64 | The same keys as when tPiano plays a set a slice to a key        |
+  | Keys | 36 to 59             | 1 to 24 | For pads tSampler can't tell from keys                           |
+
+  tSampler knows the pads of common controllers, such as Novation's Launchkeys and Launchpads and Akai's MPKs. On any other, notes on channel 10 are pads and the rest are keys.
+
+  Slices follow the pads' notes, which on most controllers run in blocks of four by four from the bottom left. So on a Launchkey's two rows of eight, slices 1 to 8 are the left half and 9 to 16 the right half:
+
+  ```text
+  5  6  7  8    13 14 15 16
+  1  2  3  4     9 10 11 12
+  ```
 
 - **An instrument**: each note, from keys or pads, plays at its own pitch, from the slice whose note is nearest, up to three octaves away, as tPiano will play the set once it's saved. A slice with a loop goes round it while you hold the key. The note stops when you let go, or when the sustain pedal comes up.
 
 tSampler plays one sound at a time, from MIDI as from the keys, so a new note cuts off the one before and chords don't sound. MIDI notes do nothing while the mic is recording, while `S` asks for a name, and while the help or the Load list is open. `Esc`, suspending and pulling the device out end a held note. Knobs and the pitch wheel do nothing.
 
-tSampler listens to every MIDI device unless you choose: `--midi mpk` listens only to devices with that in their name, and `--midi off` to none. Keep the choice as `midi` in the [settings file](#settings). If a device by that name isn't there, tSampler says which ones are, and connects once it's plugged in.
+tSampler listens to every MIDI device unless you choose: `--midi mpk` listens only to devices with that in their name, and `--midi off` to none. After a colon, name the parts to play from, joined by `+`: `--midi auto:pads` plays from the pads of every device and leaves the keys for another app, and `--midi mpk:keys` from the keys of one. Keep the choice as `midi` in the [settings file](#settings). If a device by that name isn't there, tSampler says which ones are, and connects once it's plugged in.
 
 MIDI comes from [`@julusian/midi`](https://github.com/Julusian/node-midi), a native module that npm installs where it can. Where it can't, tSampler works without MIDI. On Linux it needs ALSA's sequencer (`/dev/snd/seq`; `sudo modprobe snd-seq` if it's missing).
 
@@ -159,19 +168,19 @@ Saving under the name of the set you opened (its folder's name) replaces it. Any
 
 ## Options
 
-| Option             | What it does                                                                                                |
-| ------------------ | ----------------------------------------------------------------------------------------------------------- |
-| `--input`, `-i`    | Recorder to use: `parecord`, `arecord`, `sox`, `ffmpeg` or `ffmpeg-alsa`                                    |
-| `--record-command` | Your own command that records raw 16-bit little-endian audio to stdout                                      |
-| `--output`         | Sound output to use (`pacat`, `aplay`, `sox`, `ffplay`, …), or `none`                                       |
-| `--stream`         | Your own command that plays raw 16-bit little-endian audio from stdin                                       |
-| `--latency`        | Output latency in seconds                                                                                   |
-| `--rate`           | Sample rate to record at, 8000 to 192000 (default 44100)                                                    |
-| `--max`            | Longest recording in seconds, up to 600                                                                     |
-| `--folder`         | Where sets are saved and loaded                                                                             |
-| `--midi`           | MIDI devices to play from: `auto` (default), `off` or part of a name (see [MIDI](#midi-keyboards-and-pads)) |
-| `--no-fx`          | Don't send to tFx (it sends only while tFx is running)                                                      |
-| `--theme`          | Colours for a dark or light background: `auto` (default), `dark`, `light`                                   |
+| Option             | What it does                                                                                                                                      |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--input`, `-i`    | Recorder to use: `parecord`, `arecord`, `sox`, `ffmpeg` or `ffmpeg-alsa`                                                                          |
+| `--record-command` | Your own command that records raw 16-bit little-endian audio to stdout                                                                            |
+| `--output`         | Sound output to use (`pacat`, `aplay`, `sox`, `ffplay`, …), or `none`                                                                             |
+| `--stream`         | Your own command that plays raw 16-bit little-endian audio from stdin                                                                             |
+| `--latency`        | Output latency in seconds                                                                                                                         |
+| `--rate`           | Sample rate to record at, 8000 to 192000 (default 44100)                                                                                          |
+| `--max`            | Longest recording in seconds, up to 600                                                                                                           |
+| `--folder`         | Where sets are saved and loaded                                                                                                                   |
+| `--midi`           | MIDI devices to play from: `auto` (default), `off` or part of a name, and which parts, such as `auto:pads` (see [MIDI](#midi-keyboards-and-pads)) |
+| `--no-fx`          | Don't send to tFx (it sends only while tFx is running)                                                                                            |
+| `--theme`          | Colours for a dark or light background: `auto` (default), `dark`, `light`                                                                         |
 
 `{rate}` and `{channels}` in a custom command are filled in for you:
 
@@ -206,15 +215,15 @@ If `XDG_CONFIG_HOME` is set, the folder is `$XDG_CONFIG_HOME/tsampler` on any pl
 }
 ```
 
-| Key            | Same as     | Value                                                                                                                                                                                 |
-| -------------- | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `output`       | `--output`  | A player name, or `none`                                                                                                                                                              |
-| `stream`       | `--stream`  | A command that plays raw audio from stdin                                                                                                                                             |
-| `latency`      | `--latency` | Output latency in seconds, 0 to 2                                                                                                                                                     |
-| `playerBuffer` |             | Makes the sound player's buffer bigger, 1 to 4 times (1 unless set): `2` doubles it, and the delay it adds, for fewer dropouts on a slow or busy machine; ffplay has no buffer to set |
-| `midi`         | `--midi`    | `auto` (the default) for every MIDI device, `off` for none, or part of a device's name (see [MIDI keyboards and pads](#midi-keyboards-and-pads))                                      |
-| `keys`         |             | Your own keys for the shared actions, such as `{"record": "r"}` (see [Moving the keys](#moving-the-keys))                                                                             |
-| `theme`        | `--theme`   | `auto` (the default) asks the terminal, `dark` or `light` picks the colours                                                                                                           |
+| Key            | Same as     | Value                                                                                                                                                                                                            |
+| -------------- | ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `output`       | `--output`  | A player name, or `none`                                                                                                                                                                                         |
+| `stream`       | `--stream`  | A command that plays raw audio from stdin                                                                                                                                                                        |
+| `latency`      | `--latency` | Output latency in seconds, 0 to 2                                                                                                                                                                                |
+| `playerBuffer` |             | Makes the sound player's buffer bigger, 1 to 4 times (1 unless set): `2` doubles it, and the delay it adds, for fewer dropouts on a slow or busy machine; ffplay has no buffer to set                            |
+| `midi`         | `--midi`    | `auto` (the default) for every MIDI device, `off` for none, or part of a device's name, with the parts to play from after a colon, such as `auto:pads` (see [MIDI keyboards and pads](#midi-keyboards-and-pads)) |
+| `keys`         |             | Your own keys for the shared actions, such as `{"record": "r"}` (see [Moving the keys](#moving-the-keys))                                                                                                        |
+| `theme`        | `--theme`   | `auto` (the default) asks the terminal, `dark` or `light` picks the colours                                                                                                                                      |
 
 Every key is optional, and a flag typed on the command line wins over the file. `--output` or `--stream` on the command line sets the sound whole, so the file's `output` and `stream` are both left out. tDrums, tPiano, tBand, tBass, tSynth and tFx read the same `output`, `stream`, `latency`, `playerBuffer` and `keys` settings from their own folders. tSampler plays only through a stream, so `player`, which the others use to play a file, has no effect here. If a value isn't right, or the file can't be read, tSampler says so when it starts (`Esc` puts each line away, and the help lists them again) and uses its default for that one.
 

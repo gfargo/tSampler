@@ -1,5 +1,5 @@
 import { noteName, SampledInstrument } from '@gfargo/tsoundkit/instrument'
-import type { MidiInputEvent } from '@gfargo/tsoundkit/midi-input'
+import type { MidiGroup, MidiInputEvent } from '@gfargo/tsoundkit/midi-input'
 import { cutSlice, type Range } from '@gfargo/tsoundkit/slices'
 import { resample } from '@gfargo/tsoundkit/wav'
 import type { SamplerContext, SamplerState, Take } from './state.js'
@@ -17,24 +17,36 @@ Where they start on pads, which mostly send notes from C2 up.
 export const PADS_START = 36
 
 /**
-MIDI channel 10, counted from 0: the drum channel, where pads mostly play.
+What tSampler listens to on a controller, unless the `midi` setting names
+the parts: it has nothing for knobs, faders and buttons to do.
 */
-export const PADS_CHANNEL = 9
+export const MIDI_PARTS = ['keys', 'pads'] as const satisfies MidiGroup[]
+
+/**
+What to say when the `midi` setting names only parts that play nothing here,
+as `auto:knobs` does, or undefined.
+*/
+export const partsProblem = (
+  listensTo: readonly MidiGroup[] = MIDI_PARTS
+): string | undefined =>
+  listensTo.some((part) => part === 'keys' || part === 'pads')
+    ? undefined
+    : `MIDI: tSampler plays only from keys and pads, not ${listensTo.join(' or ')}`
 
 /**
 The slice of a hits set (0 for the first) that a MIDI note plays, or
 undefined for a note below the pads. The set may have fewer slices. This is
 the only place that tells pads from keys.
 
-On the drum channel slices go straight up from the first pad. On any other
-they start at middle C, and the notes below it play from the first slice
-too, for pads that aren't on the drum channel.
+On pads slices go straight up from the first pad. On keys they start at
+middle C, and the notes below it play from the first slice too, for pads
+that can't be told from keys.
 */
 export const sliceForNote = ({
   note,
-  channel,
-}: Pick<NoteOn, 'note' | 'channel'>): number | undefined => {
-  if (channel !== PADS_CHANNEL && note >= KEYS_START) {
+  source,
+}: Pick<NoteOn, 'note' | 'source'>): number | undefined => {
+  if (source !== 'pads' && note >= KEYS_START) {
     return note - KEYS_START
   }
 
@@ -48,6 +60,11 @@ loud as those.
 */
 export const velocityGain = (velocity: number): number =>
   Math.min(127, Math.max(0, velocity)) / 127
+
+/**
+Said for a note struck before the slices' notes are known, until they are.
+*/
+export const FINDING_NOTES = 'Finding the slices’ notes…'
 
 /**
 What the notes ready to play were made from: any change means making them
@@ -168,7 +185,7 @@ export class MidiNotes {
     const slices = this.context.slices()
     const notes = slices.map((_, index) => this.context.noteOf(index))
     if (notes.some((each) => each?.finding === true)) {
-      this.context.set({ message: 'Finding the slices’ notes…' })
+      this.context.set({ message: FINDING_NOTES })
       return
     }
 
