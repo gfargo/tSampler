@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.17.0](https://github.com/gfargo/tSampler/compare/v0.16.1...v0.17.0) (2026-12-28)
+
+
+### 🌟 New Features
+
+* know more MIDI controllers ([#78](https://github.com/gfargo/tSampler/issues/78)) ([b207128](https://github.com/gfargo/tSampler/commit/b2071287065e94d99e09260649805a6004913043))
+
 ## [0.16.1](https://github.com/gfargo/tSampler/compare/v0.16.0...v0.16.1) (2026-12-28)
 
 
