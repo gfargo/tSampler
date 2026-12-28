@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.16.0](https://github.com/gfargo/tSampler/compare/v0.15.3...v0.16.0) (2026-12-28)
+
+
+### 🌟 New Features
+
+* play the slices from MIDI keyboards and pads ([#73](https://github.com/gfargo/tSampler/issues/73)) ([27060c4](https://github.com/gfargo/tSampler/commit/27060c45c3632917dcc1e40cd961c8df09758259))
+* tell a MIDI controller's pads from its keys, and take auto:pads ([#75](https://github.com/gfargo/tSampler/issues/75)) ([c6c9f81](https://github.com/gfargo/tSampler/commit/c6c9f8136f98db897f5ed37322c038dd249382f4))
+
 ## [0.15.3](https://github.com/gfargo/tSampler/compare/v0.15.2...v0.15.3) (2026-12-21)
 
 
