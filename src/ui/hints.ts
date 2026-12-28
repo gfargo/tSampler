@@ -63,5 +63,5 @@ export const midiNote = (devices: readonly string[], kind: SliceKind): string =>
   `MIDI: ${devices.join(', ')} ${
     kind === 'instrument'
       ? 'plays the instrument, for as long as you hold a key or the pedal.'
-      : 'plays slice 1 on middle C (note 60) and up from there. Notes 36 to 59 play slices 1 to 24, for pads.'
+      : 'plays slice 1 on middle C (note 60) and up from there. Pads play slice 1 on note 36 and up.'
   }`

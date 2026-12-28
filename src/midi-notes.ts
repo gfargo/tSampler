@@ -12,17 +12,29 @@ one slice a semitone up from there, as tPiano plays a set.
 export const KEYS_START = 60
 
 /**
-Where they start on pads, which mostly send notes from C2 up. The notes from
-here to middle C play slices 1 to 24, so each note plays only one slice.
+Where they start on pads, which mostly send notes from C2 up.
 */
 export const PADS_START = 36
 
 /**
-The slice of a hits set (0 for the first) that a MIDI note plays, or
-undefined for a note below the pads. The set may have fewer slices.
+MIDI channel 10, counted from 0: the drum channel, where pads mostly play.
 */
-export const sliceForNote = (note: number): number | undefined => {
-  if (note >= KEYS_START) {
+export const PADS_CHANNEL = 9
+
+/**
+The slice of a hits set (0 for the first) that a MIDI note plays, or
+undefined for a note below the pads. The set may have fewer slices. This is
+the only place that tells pads from keys.
+
+On the drum channel slices go straight up from the first pad. On any other
+they start at middle C, and the notes below it play from the first slice
+too, for pads that aren't on the drum channel.
+*/
+export const sliceForNote = ({
+  note,
+  channel,
+}: Pick<NoteOn, 'note' | 'channel'>): number | undefined => {
+  if (channel !== PADS_CHANNEL && note >= KEYS_START) {
     return note - KEYS_START
   }
 
@@ -117,7 +129,7 @@ export class MidiNotes {
       return
     }
 
-    const index = sliceForNote(event.note)
+    const index = sliceForNote(event)
     if (index === undefined) {
       this.context.set({
         message: `MIDI plays slice 1 from ${noteName(PADS_START)} (pads) and ${noteName(KEYS_START)} (keys)`,

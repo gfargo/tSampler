@@ -106,14 +106,13 @@ What a note plays depends on the kind of set (`K` switches it, see [Hits and ins
 
 - **Hits**: each note plays one slice, all the way through, whether or not you hold it.
 
-  | Notes                                 | Slices  | For                                                                  |
-  | ------------------------------------- | ------- | -------------------------------------------------------------------- |
-  | 60 (middle C) and up, a semitone each | 1 to 64 | Keyboards: the same keys as when tPiano plays a set a slice to a key |
-  | 36 to 59                              | 1 to 24 | Pads, which mostly start at note 36                                  |
+  | Channel   | Notes                | Slices  | For                                                                                            |
+  | --------- | -------------------- | ------- | ---------------------------------------------------------------------------------------------- |
+  | 10        | 36 and up            | 1 to 64 | Pads, which mostly play here: 16 pads are slices 1 to 16, and a second bank goes on from there |
+  | Any other | 60 (middle C) and up | 1 to 64 | Keyboards: the same keys as when tPiano plays a set a slice to a key                           |
+  | Any other | 36 to 59             | 1 to 24 | Pads set to another channel, and the keys below middle C                                       |
 
-  If the higher pads of a second bank start slice 1 again, they send notes from 60: move the pads down an octave.
-
-- **An instrument**: each note plays at its own pitch, from the slice whose note is nearest, up to three octaves away, as tPiano will play the set once it's saved. A slice with a loop goes round it while you hold the key. The note stops when you let go, or when the sustain pedal comes up.
+- **An instrument**: each note, from keys or pads, plays at its own pitch, from the slice whose note is nearest, up to three octaves away, as tPiano will play the set once it's saved. A slice with a loop goes round it while you hold the key. The note stops when you let go, or when the sustain pedal comes up.
 
 tSampler plays one sound at a time, from MIDI as from the keys, so a new note cuts off the one before and chords don't sound. MIDI notes do nothing while the mic is recording, while `S` asks for a name, and while the help or the Load list is open. `Esc`, suspending and pulling the device out end a held note. Knobs and the pitch wheel do nothing.
 

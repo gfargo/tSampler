@@ -99,8 +99,8 @@ ${settingsHelpText({
 
   MIDI
     A hits set plays a slice at each note: slice 1 on middle C (note 60) and
-    up from there, and slices 1 to 24 on notes 36 to 59 too, where pads
-    start. An instrument plays the notes you strike, for as long as you hold
+    up from there. Pads on channel 10 play slice 1 on note 36 and up from
+    there; on other channels notes 36 to 59 play slices 1 to 24. An instrument plays the notes you strike, for as long as you hold
     them or the sustain pedal. How hard you strike sets how loud.
 ${keysHelpText(helpSections(), { keyWidth: 20 })}
 `

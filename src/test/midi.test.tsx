@@ -7,7 +7,7 @@ import type {
 import { render } from 'ink-testing-library'
 import React from 'react'
 import { SlicePlayer } from '../audio/player.js'
-import { sliceForNote, velocityGain } from '../midi-notes.js'
+import { PADS_CHANNEL, sliceForNote, velocityGain } from '../midi-notes.js'
 import App from '../ui/app.js'
 import { hits, makeSampler, RATE, samplerWorker, tones } from './helpers.js'
 
@@ -54,12 +54,27 @@ const withInstrument = (options?: Parameters<typeof makeSampler>[0]) => {
 }
 
 test('each note plays one slice: keys from middle C, pads from 36', (t) => {
-  t.is(sliceForNote(60), 0)
-  t.is(sliceForNote(61), 1)
-  t.is(sliceForNote(123), 63)
-  t.is(sliceForNote(36), 0)
-  t.is(sliceForNote(59), 23)
-  t.is(sliceForNote(35), undefined)
+  const slice = (note: number) => sliceForNote({ note, channel: 0 })
+  t.is(slice(60), 0)
+  t.is(slice(61), 1)
+  t.is(slice(123), 63)
+  t.is(slice(36), 0)
+  t.is(slice(59), 23)
+  t.is(slice(35), undefined)
+})
+
+test('pads on the drum channel go straight up from 36, past middle C', (t) => {
+  const slice = (note: number) => sliceForNote({ note, channel: PADS_CHANNEL })
+  t.is(slice(36), 0)
+  t.is(slice(51), 15)
+  t.is(slice(60), 24)
+  t.is(slice(99), 63)
+  t.is(slice(35), undefined)
+  const { sampler, player } = withHits()
+  sampler.playMidi({ ...on(39), channel: PADS_CHANNEL } as MidiInputEvent)
+  t.is(player.played[0]?.options.label, '4')
+  sampler.playMidi({ ...on(60), channel: PADS_CHANNEL } as MidiInputEvent)
+  t.is(sampler.getState().message, 'There is no slice 25')
 })
 
 test('the hardest strike is as loud as the computer’s keys', (t) => {
