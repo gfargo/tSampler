@@ -21,12 +21,14 @@ import {
 import { ConfirmTwice } from '@gfargo/tsoundkit/confirm'
 import type { KeyEventType } from '@gfargo/tsoundkit/key-tracker'
 import { MessageBoard } from '@gfargo/tsoundkit/messages'
+import type { MidiInputEvent } from '@gfargo/tsoundkit/midi-input'
 import { homeShort } from '@gfargo/tsoundkit/text'
 import { CannotSuspendError } from '@gfargo/tsoundkit/terminal'
 import { resample } from '@gfargo/tsoundkit/wav'
 import { HeavyWork } from './heavy-work.js'
 import { InstrumentKeys } from './instrument-keys.js'
 import { loopIn } from './loop.js'
+import { MidiNotes } from './midi-notes.js'
 import { TakeRecorder } from './recording.js'
 import { SetSaver } from './save.js'
 import { readSet, type ReadSet } from './sets.js'
@@ -156,6 +158,7 @@ export class Sampler {
   private readonly saver: SetSaver
   private readonly instrumentKeys: InstrumentKeys
   private readonly heavy: HeavyWork
+  private readonly midiNotes: MidiNotes
   private evenStep = -1
   private columns = 72
   private playable: { take: Take; data: Float32Array } | undefined
@@ -234,6 +237,9 @@ export class Sampler {
     this.saver = new SetSaver(context)
     this.heavy = new HeavyWork(context)
     this.instrumentKeys = new InstrumentKeys(context, this.heavy)
+    this.midiNotes = new MidiNotes(context, (index, gain) => {
+      this.playSlice(index, gain)
+    })
   }
 
   subscribe = (listener: () => void): (() => void) => {
@@ -421,6 +427,9 @@ export class Sampler {
       return
     }
 
+    // Nothing can let go of a MIDI key while suspended.
+    this.midiNotes.hear({ type: 'pedal', down: false })
+    this.midiNotes.letGoAll()
     suspend().catch((error: unknown) => {
       this.set({
         message:
@@ -437,6 +446,70 @@ export class Sampler {
   */
   hear(type?: KeyEventType): void {
     this.confirmTwice.key(undefined, type)
+  }
+
+  /**
+  Say `message` on the message line, unless a question is waiting there.
+  */
+  say(message: string): void {
+    if (this.state.confirm === undefined) {
+      this.set({ message })
+    }
+  }
+
+  /**
+  A MIDI keyboard or pads: play the slices, where the number keys would.
+  While recording, naming a save, reading the help or choosing a set to load
+  a key struck does nothing, but one let go still ends its note.
+  */
+  playMidi(event: MidiInputEvent): void {
+    if (event.type !== 'noteOn' || this.takesNote()) {
+      this.midiNotes.hear(event)
+    }
+  }
+
+  /**
+  Whether a MIDI note plays now. One that does takes back a question, clears
+  the message line and shows the Chop screen, as a number key does.
+  */
+  private takesNote(): boolean {
+    const { recording, saveName, showHelp, screen, take } = this.state
+    if (
+      recording !== undefined ||
+      saveName !== undefined ||
+      showHelp ||
+      screen === 'open' ||
+      this.saver.holdsKeys
+    ) {
+      return false
+    }
+
+    this.hear()
+    this.set({ message: undefined, screen: take ? 'chop' : screen })
+    if (!take) {
+      this.sayNoTake()
+    }
+
+    return take !== undefined
+  }
+
+  /**
+  Find an instrument's notes on the worker before a MIDI key needs them.
+  Without a worker they are found at the first key, not at every cut.
+  */
+  prepareMidi(): void {
+    const { take, kind } = this.state
+    if (!take || kind !== 'instrument' || this.options.worker === undefined) {
+      return
+    }
+
+    const wanted = this.slices().filter(({ start, end }) => {
+      const key = `${start}:${end}`
+      return !this.pitches.has(key) && !this.finding.has(key)
+    })
+    if (wanted.length > 0) {
+      void this.findOnWorker(take, wanted)
+    }
   }
 
   /**
@@ -524,6 +597,7 @@ export class Sampler {
       }
 
       case 'silence': {
+        this.midiNotes.letGoAll()
         // Esc puts a problem away first.
         if (this.problems.dismiss()) {
           break
@@ -665,9 +739,7 @@ export class Sampler {
     const { take } = this.state
     if (!take) {
       if (this.state.screen === 'chop' || isChopAction(action)) {
-        this.set({
-          message: `Record a take first (${keyLabel('record')}), or open one (L)`,
-        })
+        this.sayNoTake()
       }
 
       return
@@ -836,6 +908,12 @@ export class Sampler {
         break
       }
     }
+  }
+
+  private sayNoTake(): void {
+    this.set({
+      message: `Record a take first (${keyLabel('record')}), or open one (L)`,
+    })
   }
 
   private clearMarkers(type?: KeyEventType): void {
@@ -1504,7 +1582,11 @@ export class Sampler {
     return false
   }
 
-  private playSlice(index: number): void {
+  /**
+  Play slice `index` (from 0) all through. `gain` is how hard it was struck,
+  1 from the computer's keys.
+  */
+  private playSlice(index: number, gain = 1): void {
     const { take } = this.state
     const slice = this.slices()[index]
     if (!take || !slice) {
@@ -1525,7 +1607,7 @@ export class Sampler {
       origin: slice.start,
       scale: take.sampleRate / player.sampleRate,
       label: String(index + 1),
-      gain: this.sliceGain(index),
+      gain: this.sliceGain(index) * gain,
     })
     this.set({ playing: player.playing })
   }

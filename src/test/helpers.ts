@@ -71,6 +71,7 @@ export class FakePlayer {
   played: Array<{ sound: Float32Array; options: PlayOptions }> = []
   stops = 0
   current: Playing | undefined
+  private key: string | undefined
 
   get playing(): Playing | undefined {
     return this.current
@@ -78,10 +79,15 @@ export class FakePlayer {
 
   play(sound: Float32Array, options: PlayOptions = {}): void {
     this.played.push({ sound, options })
+    this.key = options.key
     this.current = { label: options.label ?? '', frame: options.origin ?? 0 }
   }
 
-  stop(): void {
+  stop(key?: string): void {
+    if (key !== undefined && (!this.current || this.key !== key)) {
+      return
+    }
+
     this.stops++
     this.current = undefined
   }

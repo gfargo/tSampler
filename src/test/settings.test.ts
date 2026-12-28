@@ -116,7 +116,18 @@ test('flags win over the file', (t) => {
     stream: undefined,
     latency: 0.05,
     playerBuffer: 2,
+    midi: 'auto',
     theme: 'dark',
   })
   t.is(startOptions({}, {}).theme, 'auto')
+})
+
+test('midi is auto unless the file or --midi says otherwise', (t) => {
+  t.is(startOptions({}, {}).midi, 'auto')
+  const { settings } = readSettings(settingsFile({ midi: 'keystep' }))
+  t.is(startOptions(settings, {}).midi, 'keystep')
+  t.is(startOptions(settings, { midi: 'off' }).midi, 'off')
+  const { settings: blank, problems } = readSettings(settingsFile({ midi: '' }))
+  t.is(blank.midi, undefined)
+  t.regex(problems.join(','), /"midi" .+ must be auto, off or part of/v)
 })

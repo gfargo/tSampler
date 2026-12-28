@@ -18,7 +18,7 @@ The keys tSampler shares with the other apps (tPiano, tDrums, tBand, tBass
 and tSynth), so Enter records, Space plays, Backspace takes back, Ctrl+Y
 brings back and ? shows the help in all of them. / opens the help too, as in
 tPiano, tDrums, tBass and tSynth.
-tSampler has no tempo, click, grid or MIDI, so those keys are its own here.
+tSampler has no tempo, click, grid or MIDI export, so those keys are its own here.
 */
 export const SHARED: Partial<Record<SharedAction, ActionKeys>> = keyMap({
   record: { label: 'Record / stop recording' },

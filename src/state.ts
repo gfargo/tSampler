@@ -167,7 +167,10 @@ export type SoundPlayer = {
   readonly sampleRate: number
   readonly playing: Playing | undefined
   play(sound: Float32Array, options?: PlayOptions): void
-  stop(): void
+  /**
+  Stop what is playing, or with `key` only the sound that key holds.
+  */
+  stop(key?: string): void
 }
 
 export type StartRecording = (callbacks: {

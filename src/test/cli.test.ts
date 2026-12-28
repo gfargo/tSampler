@@ -166,3 +166,15 @@ test('a WAV file or a set given to open is read on the worker, before the termin
   t.is(result.status, 1)
   t.is(result.stderr.trim(), "Couldn't open kick-and-snare: not found")
 })
+
+test('an empty --midi is refused, and the help explains MIDI', (t) => {
+  const result = run(cli, ['--midi', ''])
+  t.is(result.status, 1)
+  t.is(
+    result.stderr.trim(),
+    '--midi must be auto, off or part of a MIDI device name'
+  )
+  const { stdout } = run(bin, ['--help'])
+  t.regex(stdout, /--midi +MIDI keyboards and pads/v)
+  t.regex(stdout, /slice 1 on middle C/v)
+})

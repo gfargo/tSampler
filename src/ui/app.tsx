@@ -1,6 +1,13 @@
 import { type Key, useApp, useInput, useWindowSize } from 'ink'
-import React, { useEffect, useMemo, useSyncExternalStore } from 'react'
+import React, {
+  useEffect,
+  useEffectEvent,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+} from 'react'
 import { splitKeys } from '@gfargo/tsoundkit/keys'
+import type { MidiInput, MidiInputEvent } from '@gfargo/tsoundkit/midi-input'
 import { suspendToShell } from '@gfargo/tsoundkit/terminal'
 import { color, ink } from '@gfargo/tsoundkit/theme'
 import {
@@ -23,7 +30,7 @@ import type { Output } from '../audio/output.js'
 import { ChopScreen } from './chop-screen.js'
 import { footerKind, footerText } from './footer.js'
 import { headerPartsOf } from './header.js'
-import { cutHint } from './hints.js'
+import { cutHint, midiNote } from './hints.js'
 import { actionFor, helpSections, SHARED } from './keys.js'
 import { OpenScreen } from './open-screen.js'
 import { RecordScreen } from './record-screen.js'
@@ -71,6 +78,10 @@ export type AppProps = {
   */
   readonly send?: FxStateSource
   /**
+  The MIDI keyboards and pads that play the slices.
+  */
+  readonly midi?: Pick<MidiInput, 'listen' | 'devices'>
+  /**
   Where slice sets are saved, for the Record screen.
   */
   readonly directory: string
@@ -107,6 +118,7 @@ export default function App({
   output,
   sends,
   send,
+  midi,
   directory,
   size,
 }: AppProps) {
@@ -132,6 +144,7 @@ export default function App({
 
   const problem = useMessages(sampler.problems)
   const fx = useFxState(send)
+  const [midiDevices, setMidiDevices] = useState(() => midi?.devices ?? [])
   // The header, the message and the footer take a row each.
   const body = rows - 3
   // Made once: the keys are settled before the screen opens.
@@ -143,11 +156,53 @@ export default function App({
     height: body,
     // The problems from start-up are listed again under the keys.
     problems: sampler.problems.recall(),
+    notes:
+      midiDevices.length > 0 ? [midiNote(midiDevices, state.kind)] : undefined,
     keyColor: ink('cyan'),
     keys: SHARED,
   })
 
   const tooSmall = isTooSmall({ columns, rows }, MINIMUM)
+  const playMidi = useEffectEvent((event: MidiInputEvent) => {
+    // The number keys don't act behind the too-small screen either, but a
+    // key let go always ends its note.
+    if (!tooSmall || event.type !== 'noteOn') {
+      sampler.playMidi(event)
+    }
+  })
+  useEffect(
+    () =>
+      midi?.listen({
+        event(event) {
+          playMidi(event)
+        },
+        devices({ connected, gone }) {
+          setMidiDevices([...midi.devices])
+          sampler.problems.resolve('midi')
+          sampler.say(
+            [
+              connected.length > 0 && `${connected.join(', ')} connected`,
+              gone.length > 0 && `${gone.join(', ')} unplugged`,
+            ]
+              .filter((text) => text !== false)
+              .join('; ')
+          )
+        },
+        problem(text) {
+          sampler.problems.problem(text, { id: 'midi' })
+        },
+      }),
+    [midi, sampler]
+  )
+
+  // An instrument's notes, found before the first key needs them.
+  const hasMidi = midiDevices.length > 0
+  useEffect(() => {
+    if (hasMidi) {
+      sampler.prepareMidi()
+    }
+  }, [sampler, hasMidi, state.take, state.kind, state.trim, state.markers])
+
   /**
   One key: typed into the name, turning the help's pages, Ctrl+Z, or what
   it means to the sampler. Returns whether the sampler was given an action.
@@ -325,6 +380,7 @@ export default function App({
           soundOn,
           sound: output?.sound,
           sends,
+          midi: midiDevices,
           fx,
         })}
       />

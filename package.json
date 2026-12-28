@@ -47,7 +47,7 @@
     "music"
   ],
   "dependencies": {
-    "@gfargo/tsoundkit": "^0.32.1",
+    "@gfargo/tsoundkit": "^0.33.0",
     "ink": "^8.0.0",
     "meow": "^14.1.0",
     "react": "^19.3.0"
@@ -61,6 +61,9 @@
     "prettier": "^3.10.0",
     "typescript": "^6.0.3",
     "xo": "^5.0.1"
+  },
+  "optionalDependencies": {
+    "@julusian/midi": "^3.9.0"
   },
   "ava": {
     "files": [

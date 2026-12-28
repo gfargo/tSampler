@@ -28,6 +28,11 @@ export type PlayOptions = {
   end: a held note's loop. It goes round until stopped.
   */
   loopFrom?: number
+  /**
+  The key that holds the sound, such as a MIDI key, so letting go of it can
+  stop this sound and no other.
+  */
+  key?: string
 }
 
 type Voice = {
@@ -37,6 +42,7 @@ type Voice = {
   readonly label: string
   readonly gain: number
   readonly loopFrom: number | undefined
+  readonly key: string | undefined
   position: number
   /**
   Frames left in the stop fade, when stopping.
@@ -93,12 +99,16 @@ export class SlicePlayer implements Renderer {
         options.loopFrom < sound.length - 1
           ? Math.floor(options.loopFrom)
           : undefined,
+      key: options.key,
       position: 0,
     }
   }
 
-  stop(): void {
-    if (!this.voice) {
+  /**
+  Stop what is playing, or with `key` only the sound that key holds.
+  */
+  stop(key?: string): void {
+    if (!this.voice || (key !== undefined && this.voice.key !== key)) {
       return
     }
 
