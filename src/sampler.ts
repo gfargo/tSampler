@@ -566,7 +566,7 @@ export class Sampler {
     )
     const slice = slices[index]
     if (slice === undefined) {
-      return;
+      return
     }
 
     this.moveCursor(slice.start)
