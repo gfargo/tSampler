@@ -64,4 +64,4 @@ export const midiNote = (devices: readonly string[], kind: SliceKind): string =>
     kind === 'instrument'
       ? 'plays the instrument, for as long as you hold a key or the pedal.'
       : 'plays slice 1 on middle C (note 60) and up from there. Pads play slice 1 on note 36 and up.'
-  }`
+  } Its buttons record, play, stop and step through the slices.`
