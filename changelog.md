@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.18.0](https://github.com/gfargo/tSampler/compare/v0.17.0...v0.18.0) (2026-12-29)
+
+
+### 🌟 New Features
+
+* take a turn at the controller in a jam ([#81](https://github.com/gfargo/tSampler/issues/81)) ([29131d0](https://github.com/gfargo/tSampler/commit/29131d0080a7a09bd6013929c4d98e456d88ab5d))
+
 ## [0.17.0](https://github.com/gfargo/tSampler/compare/v0.16.1...v0.17.0) (2026-12-28)
 
 
