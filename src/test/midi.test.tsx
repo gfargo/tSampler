@@ -510,6 +510,35 @@ test('up and down play the slice before and after', (t) => {
   t.is(label(), '1')
 })
 
+test('the track buttons open the saved sets in turn', async (t) => {
+  const { sampler, directory } = withHits()
+  sampler.pressButton('nextTrack')
+  t.regex(sampler.getState().message!, /^Not saved/v)
+  for (const [each, name] of [
+    [sampler, '-one'],
+    [withHits({ directory }).sampler, '-two'],
+  ] as const) {
+    each.act('save')
+    each.typeName(name, undefined)
+    each.typeName('', 'return')
+    // eslint-disable-next-line no-await-in-loop -- one after the other
+    await each.whenSaved()
+  }
+
+  const other = makeSampler({ directory }).sampler
+  other.pressButton('nextTrack')
+  const first = other.getState().folder
+  t.truthy(first)
+  t.regex(other.getState().message!, /^Opened /v)
+  other.pressButton('nextTrack')
+  const second = other.getState().folder
+  t.not(second, first)
+  other.pressButton('nextTrack')
+  t.is(other.getState().folder, first)
+  other.pressButton('previousTrack')
+  t.is(other.getState().folder, second)
+})
+
 test('the buttons wait while a save asks for a name', (t) => {
   const { sampler } = withHits()
   sampler.act('save')

@@ -84,8 +84,8 @@ const helpText = (): string =>
                         as auto:pads or mpk:keys+pads. auto:active plays
                         it only while it's the app picked in a jam
     --sync              Join the other apps playing with --sync, so that a
-                        controller's track buttons can switch to tSampler.
-                        It has no beat of its own to keep
+                        controller's device or track buttons can switch to
+                        tSampler. It has no beat of its own to keep
     --no-fx             Don't send to tFx (sends only while tFx is running)
     --theme             Colours for a dark or light background: auto (asks
                         the terminal), dark or light (default auto)
