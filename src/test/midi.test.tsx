@@ -14,7 +14,7 @@ import {
   sliceForNote,
   velocityGain,
 } from '../midi-notes.js'
-import App from '../ui/app.js'
+import App, { headerPartsOf } from '../ui/app.js'
 import { hits, makeSampler, RATE, samplerWorker, tones } from './helpers.js'
 
 const from = (note: number) => ({
@@ -470,4 +470,70 @@ test('notes wait behind the too-small screen, but one held still ends', async (t
   app.send(off(57))
   t.is(made.player.playing, undefined)
   app.unmount()
+})
+
+test('the buttons play, stop, record and take back', async (t) => {
+  const { sampler, player, recorder } = withHits()
+  sampler.pressButton('play')
+  t.is(sampler.getState().playing?.label, 'take')
+  sampler.pressButton('stop')
+  t.is(sampler.getState().playing, undefined)
+  t.is(player.playing, undefined)
+
+  sampler.pressButton('undo')
+  t.is(sampler.getState().markers.length, 0)
+
+  // Unsaved work is asked about, and the same button goes on.
+  sampler.act('even')
+  sampler.pressButton('record')
+  t.is(sampler.getState().confirm, 'record')
+  sampler.pressButton('record')
+  t.true(
+    await eventually(() => sampler.getState().recording?.status === 'recording')
+  )
+  sampler.pressButton('stop')
+  t.true(await eventually(() => sampler.getState().recording === undefined))
+  t.truthy(sampler.getState().take)
+  t.truthy(recorder)
+})
+
+test('up and down play the slice before and after', (t) => {
+  const { sampler } = withHits()
+  const label = () => sampler.getState().playing?.label
+  sampler.act('home')
+  sampler.pressButton('next')
+  t.is(label(), '2')
+  t.is(sampler.getState().cursor, sampler.slices()[1]!.start)
+  sampler.pressButton('previous')
+  t.is(label(), '1')
+  sampler.pressButton('previous')
+  t.is(label(), '1')
+})
+
+test('the buttons wait while a save asks for a name', (t) => {
+  const { sampler } = withHits()
+  sampler.act('save')
+  t.not(sampler.getState().saveName, undefined)
+  sampler.pressButton('play')
+  sampler.pressButton('record')
+  t.is(sampler.getState().playing, undefined)
+  t.is(sampler.getState().confirm, undefined)
+})
+
+test('the header names the app of a jam that the controller plays', (t) => {
+  const { sampler } = withHits()
+  sampler.setPlayingOn('tbass', false)
+  t.is(sampler.getState().playingOn, 'tbass')
+  const parts = headerPartsOf({
+    screen: 'Chop',
+    name: 'kick',
+    instrument: false,
+    dirty: false,
+    soundOn: true,
+    midi: ['Pads'],
+    playingOn: sampler.getState().playingOn,
+  })
+  t.true(parts.some(({ text }) => text === 'midi: on tbass'))
+  sampler.setPlayingOn('tsampler', true)
+  t.is(sampler.getState().playingOn, undefined)
 })

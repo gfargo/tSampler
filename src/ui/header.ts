@@ -28,6 +28,7 @@ export const headerPartsOf = ({
   sound,
   sends,
   midi = [],
+  playingOn,
   fx,
 }: {
   readonly screen: string
@@ -48,6 +49,10 @@ export const headerPartsOf = ({
   The MIDI devices that play the slices, by name.
   */
   readonly midi?: readonly string[]
+  /**
+  The app of a jam they play instead, while it isn't this one.
+  */
+  readonly playingOn?: string | undefined
   readonly fx?: HubState
 }): HeaderPart[] =>
   headerParts([
@@ -62,7 +67,7 @@ export const headerPartsOf = ({
       instrument && { text: 'instrument', dim: true, drop: 2 },
     name !== undefined && dirty && { text: '(not saved)', color: 'wait' },
     soundPartOf({ soundOn, sound, sends, fx }),
-    midiPart(midi),
+    midiPart(midi, { playing: playingOn }),
     fxPart(fx),
   ])
 

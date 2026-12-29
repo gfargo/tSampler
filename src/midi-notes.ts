@@ -18,9 +18,13 @@ export const PADS_START = 36
 
 /**
 What tSampler listens to on a controller, unless the `midi` setting names
-the parts: it has nothing for knobs, faders and buttons to do.
+the parts: it has nothing for knobs and faders to do.
 */
-export const MIDI_PARTS = ['keys', 'pads'] as const satisfies MidiGroup[]
+export const MIDI_PARTS = [
+  'keys',
+  'pads',
+  'buttons',
+] as const satisfies MidiGroup[]
 
 /**
 What to say when the `midi` setting names only parts that play nothing here,
@@ -29,9 +33,9 @@ as `auto:knobs` does, or undefined.
 export const partsProblem = (
   listensTo: readonly MidiGroup[] = MIDI_PARTS
 ): string | undefined =>
-  listensTo.some((part) => part === 'keys' || part === 'pads')
+  listensTo.some((part) => MIDI_PARTS.some((each) => each === part))
     ? undefined
-    : `MIDI: tSampler plays only from keys and pads, not ${listensTo.join(' or ')}`
+    : `MIDI: tSampler plays only from keys, pads and buttons, not ${listensTo.join(' or ')}`
 
 /**
 The slice of a hits set (0 for the first) that a MIDI note plays, or

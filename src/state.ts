@@ -136,6 +136,10 @@ export type SamplerState = {
   opens it anyway.
   */
   readonly silentTake: readonly string[] | undefined
+  /**
+  The app the MIDI keys and buttons play in a jam, while it isn't this one.
+  */
+  readonly playingOn: string | undefined
 }
 
 /**

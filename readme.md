@@ -125,6 +125,10 @@ What a note plays depends on the kind of set (`K` switches it, see [Hits and ins
 
 tSampler plays one sound at a time, from MIDI as from the keys, so a new note cuts off the one before and chords don't sound. MIDI notes do nothing while the mic is recording, while `S` asks for a name, and while the help or the Load list is open. `Esc`, suspending and pulling the device out end a held note. Knobs and the pitch wheel do nothing.
 
+The buttons of a controller tSampler knows, such as a Launchkey, work it too: Record starts and ends a take, Play plays it, Stop ends the sound, Undo takes back the last change, and up and down by the pads go to the slice before or after and play it.
+
+In a jam started by [tMusic](https://github.com/gfargo/tMusic) one controller plays every app in turn: its track buttons pick which, and the header says `midi: on tbass` while it plays another. To do the same by hand, start each app with `--sync --midi auto:active`. tSampler has no beat, so `--sync` is only for that.
+
 tSampler listens to every MIDI device unless you choose: `--midi mpk` listens only to devices with that in their name, and `--midi off` to none. After a colon, name the parts to play from, joined by `+`: `--midi auto:pads` plays from the pads of every device and leaves the keys for another app, and `--midi mpk:keys` from the keys of one. Keep the choice as `midi` in the [settings file](#settings). If a device by that name isn't there, tSampler says which ones are, and connects once it's plugged in.
 
 MIDI comes from [`@julusian/midi`](https://github.com/Julusian/node-midi), a native module that npm installs where it can. Where it can't, tSampler works without MIDI. On Linux it needs ALSA's sequencer (`/dev/snd/seq`; `sudo modprobe snd-seq` if it's missing).
@@ -179,6 +183,7 @@ Saving under the name of the set you opened (its folder's name) replaces it. Any
 | `--max`            | Longest recording in seconds, up to 600                                                                                                           |
 | `--folder`         | Where sets are saved and loaded                                                                                                                   |
 | `--midi`           | MIDI devices to play from: `auto` (default), `off` or part of a name, and which parts, such as `auto:pads` (see [MIDI](#midi-keyboards-and-pads)) |
+| `--sync`           | Join the other apps playing with `--sync`, so that a controller's track buttons can switch to tSampler                                            |
 | `--no-fx`          | Don't send to tFx (it sends only while tFx is running)                                                                                            |
 | `--theme`          | Colours for a dark or light background: `auto` (default), `dark`, `light`                                                                         |
 

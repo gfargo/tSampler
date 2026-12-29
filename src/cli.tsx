@@ -7,9 +7,11 @@ import {
   keysHelpText,
   settingsHelpText,
 } from '@gfargo/tsoundkit/help-text'
+import { followJam } from '@gfargo/tsoundkit/jam'
 import { midiReason, openMidiInput } from '@gfargo/tsoundkit/midi-input'
 import { renderApp } from '@gfargo/tsoundkit/start'
 import { runUntilExit } from '@gfargo/tsoundkit/terminal'
+import { joinSync, syncMessages } from '@gfargo/tsoundkit/sync'
 import { createAudioWorker } from '@gfargo/tsoundkit/worker'
 import { applyTheme, isThemeSetting } from '@gfargo/tsoundkit/theme'
 import { commandProblem, isOnPath } from '@gfargo/tsoundkit/players'
@@ -78,7 +80,11 @@ const helpText = (): string =>
                         (default: every one plugged in, now or later), off,
                         or part of a device's name, such as --midi mpk.
                         Name the parts to play from after a colon, such
-                        as auto:pads or mpk:keys+pads
+                        as auto:pads or mpk:keys+pads. auto:active plays
+                        it only while it's the app picked in a jam
+    --sync              Join the other apps playing with --sync, so that a
+                        controller's track buttons can switch to tSampler.
+                        It has no beat of its own to keep
     --no-fx             Don't send to tFx (sends only while tFx is running)
     --theme             Colours for a dark or light background: auto (asks
                         the terminal), dark or light (default auto)
@@ -106,6 +112,10 @@ ${settingsHelpText({
     the keys below middle C. An instrument plays the notes you strike, for
     as long as you hold them or the sustain pedal. How hard you strike sets
     how loud.
+
+    A controller's buttons work too: Record starts and ends a take, Play
+    plays it, Stop ends the sound, Undo takes back the last change, and up
+    and down play the slice before or after.
 ${keysHelpText(helpSections(), { keyWidth: 20 })}
 `
 
@@ -345,6 +355,35 @@ output.onProblem = (text) => {
   sampler.problems.problem(text, { id: 'sound' })
 }
 
+// The other apps, so that one controller plays them all in turn. TSampler has
+// no beat: the tempo is only for one that joins while nobody leads.
+let link: Awaited<ReturnType<typeof joinSync>> | undefined
+if (flags.sync) {
+  try {
+    link = await joinSync({ app: 'tsampler', tempo: 120 })
+  } catch {
+    problems.push({
+      id: 'sync',
+      text: syncMessages.unreachable({ subject: 'tSampler' }),
+    })
+  }
+}
+
+const leaveJam = followJam({
+  app: 'tsampler',
+  input: midi,
+  link: link?.jam,
+  button(button) {
+    sampler.pressButton(button)
+  },
+  stop() {
+    sampler.stop()
+  },
+  changed({ active, app }) {
+    sampler.setPlayingOn(app, active)
+  },
+})
+
 // They stay on the message line until Esc, and the help lists them again.
 for (const { id, text } of problems) {
   sampler.problems.problem(text, { id })
@@ -375,6 +414,8 @@ opened.screen = renderApp(
 // recorder is stopped and the sound closed before the process exits.
 await runUntilExit(opened.screen, async () => {
   // An open device would keep the process alive.
+  leaveJam()
+  link?.close()
   midi?.close()
   await sampler.close()
   output.close()

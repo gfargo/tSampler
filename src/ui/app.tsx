@@ -381,6 +381,7 @@ export default function App({
           sound: output?.sound,
           sends,
           midi: midiDevices,
+          playingOn: state.playingOn,
           fx,
         })}
       />
