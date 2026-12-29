@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.19.0](https://github.com/gfargo/tSampler/compare/v0.18.1...v0.19.0) (2026-12-29)
+
+
+### 🌟 New Features
+
+* show what tSampler is doing on a Launchkey MK3, and use its track buttons ([#85](https://github.com/gfargo/tSampler/issues/85)) ([5b06c84](https://github.com/gfargo/tSampler/commit/5b06c8443aebb91e8178b9b36c866b32ea80d13a))
+
 ## [0.18.1](https://github.com/gfargo/tSampler/compare/v0.18.0...v0.18.1) (2026-12-29)
 
 
