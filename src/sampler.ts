@@ -19,6 +19,7 @@ import {
   type SliceSetEntry,
 } from '@gfargo/tsoundkit/slices'
 import { ConfirmTwice } from '@gfargo/tsoundkit/confirm'
+import type { JamButton } from '@gfargo/tsoundkit/jam'
 import type { KeyEventType } from '@gfargo/tsoundkit/key-tracker'
 import { MessageBoard } from '@gfargo/tsoundkit/messages'
 import type { MidiInputEvent } from '@gfargo/tsoundkit/midi-input'
@@ -141,6 +142,7 @@ export class Sampler {
     noteOverrides: NO_NOTES,
     loops: [],
     silentTake: undefined,
+    playingOn: undefined,
   }
 
   private readonly listeners = new Set<() => void>()
@@ -470,6 +472,105 @@ export class Sampler {
     if (event.type !== 'noteOn' || this.takesNote()) {
       this.midiNotes.hear(event)
     }
+  }
+
+  /**
+  A controller's button. Those for a loop or a grid only say there is none.
+  While a save asks for a name they do nothing, as the keys type it.
+  */
+  pressButton(button: JamButton): void {
+    if (this.state.saveName !== undefined) {
+      return
+    }
+
+    switch (button) {
+      case 'play':
+      case 'restart': {
+        this.act('playTake', 'press')
+        break
+      }
+
+      case 'stop': {
+        this.stop()
+        break
+      }
+
+      case 'record': {
+        this.act('record', 'press')
+        break
+      }
+
+      case 'undo': {
+        this.act('takeBack', 'press')
+        break
+      }
+
+      case 'previous':
+      case 'next': {
+        this.stepSlice(button === 'next' ? 1 : -1)
+        break
+      }
+
+      case 'loop':
+      case 'click':
+      case 'quantize': {
+        this.say('tSampler has no beat: Record takes a sound, Play plays it')
+        break
+      }
+
+      case 'mute': {
+        this.say('tSampler has no mute: Stop ends the sound')
+        break
+      }
+    }
+  }
+
+  /**
+  End the recording, or whatever plays.
+  */
+  stop(): void {
+    const { recording } = this.state
+    if (recording !== undefined) {
+      if (recording.status !== 'stopping') {
+        void this.recorder.record()
+      }
+
+      return
+    }
+
+    this.midiNotes.letGoAll()
+    this.options.player.stop()
+    this.set({ playing: undefined })
+  }
+
+  /**
+  Which app of a jam the controller plays, and whether it is this one.
+  */
+  setPlayingOn(app: string, active: boolean): void {
+    this.set({ playingOn: active ? undefined : app })
+  }
+
+  /**
+  Go to the slice before the cursor's or after it, and play it.
+  */
+  private stepSlice(step: -1 | 1): void {
+    if (!this.takesNote()) {
+      return
+    }
+
+    const slices = this.slices()
+    const index = clamp(
+      sliceIndexAt(slices, this.state.cursor) + step,
+      0,
+      slices.length - 1
+    )
+    const slice = slices[index]
+    if (slice === undefined) {
+      return
+    }
+
+    this.moveCursor(slice.start)
+    this.playSlice(index)
   }
 
   /**
