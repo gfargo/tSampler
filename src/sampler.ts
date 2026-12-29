@@ -511,6 +511,12 @@ export class Sampler {
         break
       }
 
+      case 'previousTrack':
+      case 'nextTrack': {
+        this.stepSet(button === 'nextTrack' ? 1 : -1)
+        break
+      }
+
       case 'loop':
       case 'click':
       case 'quantize': {
@@ -1334,6 +1340,49 @@ export class Sampler {
 
         this.set({ playing: undefined })
       })
+  }
+
+  /**
+  Open the saved set before or after the one that is open, round to the
+  other end. Cuts that aren't saved stay.
+  */
+  private stepSet(step: -1 | 1): void {
+    const { recording, showHelp, screen, dirty, folder } = this.state
+    if (
+      recording !== undefined ||
+      showHelp ||
+      screen === 'open' ||
+      this.saver.holdsKeys
+    ) {
+      return
+    }
+
+    if (dirty) {
+      this.say('Not saved: S saves, L opens another set')
+      return
+    }
+
+    const sets = this.readSets()
+    if (sets.length === 0) {
+      this.say(`No saved slices yet in ${homeShort(this.options.directory)}`)
+      return
+    }
+
+    const index = sets.findIndex((set) => set.folder === folder)
+    const next =
+      index === -1
+        ? step === 1
+          ? 0
+          : sets.length - 1
+        : (index + step + sets.length) % sets.length
+    const set = sets[next]!
+    if (set.folder === folder) {
+      return
+    }
+
+    this.midiNotes.letGoAll()
+    this.options.player.stop()
+    this.say(this.openSet(set.folder) ?? this.openedText(set))
   }
 
   private chooseSet(): void {
