@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.18.1](https://github.com/gfargo/tSampler/compare/v0.18.0...v0.18.1) (2026-12-29)
+
+
+### 🐞 Bug Fixes
+
+* say in the help what a controller's buttons do ([#83](https://github.com/gfargo/tSampler/issues/83)) ([5fae0fc](https://github.com/gfargo/tSampler/commit/5fae0fc16183d2079fac30020eb29abca2c91cba))
+
 ## [0.18.0](https://github.com/gfargo/tSampler/compare/v0.17.0...v0.18.0) (2026-12-29)
 
 
