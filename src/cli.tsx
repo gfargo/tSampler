@@ -35,6 +35,7 @@ import React from 'react'
 import { APP_NAME, openOutput, playsSound } from './audio/output.js'
 import { FLAGS, LAUNCH } from './flags.js'
 import { samplerJobs } from './jobs.js'
+import { controllerShow } from './lights.js'
 import { MIDI_PARTS, partsProblem } from './midi-notes.js'
 import { Sampler, type ReadSet, type Take } from './sampler.js'
 import App from './ui/app.js'
@@ -383,6 +384,14 @@ const leaveJam = followJam({
     sampler.setPlayingOn(app, active)
   },
 })
+
+// Its screen says what the sampler is doing, and its pads which play a slice.
+const showOnController = () => {
+  midi?.show(controllerShow(sampler.getState()))
+}
+
+showOnController()
+sampler.subscribe(showOnController)
 
 // They stay on the message line until Esc, and the help lists them again.
 for (const { id, text } of problems) {

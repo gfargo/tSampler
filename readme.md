@@ -129,6 +129,8 @@ The buttons of a controller tSampler knows, such as a Launchkey, work it too: Re
 
 In a jam started by [tMusic](https://github.com/gfargo/tMusic) one controller plays every app in turn: its track buttons pick which, and the header says `midi: on tbass` while it plays another. To do the same by hand, start each app with `--sync --midi auto:active`. tSampler has no beat, so `--sync` is only for that.
 
+On a Novation Launchkey MK3, the screen names the set and a pad is green for each slice it plays. The keyboard goes back to normal when the app quits. To leave it alone, such as for a DAW, run `tmusic lights off`, or put `{"midiLights": false}` in the `settings.json` of the `tsoundkit` config folder, beside tSampler's own.
+
 tSampler listens to every MIDI device unless you choose: `--midi mpk` listens only to devices with that in their name, and `--midi off` to none. After a colon, name the parts to play from, joined by `+`: `--midi auto:pads` plays from the pads of every device and leaves the keys for another app, and `--midi mpk:keys` from the keys of one. Keep the choice as `midi` in the [settings file](#settings). If a device by that name isn't there, tSampler says which ones are, and connects once it's plugged in.
 
 MIDI comes from [`@julusian/midi`](https://github.com/Julusian/node-midi), a native module that npm installs where it can. Where it can't, tSampler works without MIDI. On Linux it needs ALSA's sequencer (`/dev/snd/seq`; `sudo modprobe snd-seq` if it's missing).
