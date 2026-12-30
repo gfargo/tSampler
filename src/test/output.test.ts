@@ -63,7 +63,7 @@ test('when no player starts, sound failed and says why', async (t) => {
   t.deepEqual(output.sound, { failed: true })
   t.is(
     problem,
-    "Sound: sox didn't start: no device; ffplay didn't start: no device"
+    "Sound: coreaudio didn't start: no device; sox didn't start: no device; ffplay didn't start: no device"
   )
   output.close()
 })
@@ -100,7 +100,7 @@ test('an empty stream command is the same as none', async (t) => {
     available: () => true,
     launch: refusing(tried),
   })
-  t.deepEqual(tried, ['sox', 'ffplay'])
+  t.deepEqual(tried, ['coreaudio', 'sox', 'ffplay'])
   output.close()
 })
 
