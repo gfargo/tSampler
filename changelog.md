@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.22.0](https://github.com/gfargo/tSampler/compare/v0.21.0...v0.22.0) (2026-12-30)
+
+
+### 🌟 New Features
+
+* name the notes heard in a recording, and play in their key ([#93](https://github.com/gfargo/tSampler/issues/93)) ([042fdab](https://github.com/gfargo/tSampler/commit/042fdab0b900c460e0693af00a86388a26300e7a))
+
+
+### 📝 Documentation
+
+* link the MIDI guide, and correct what the readme says about MIDI ([#91](https://github.com/gfargo/tSampler/issues/91)) ([0b7fadc](https://github.com/gfargo/tSampler/commit/0b7fadcc83116124abe8c35ea38760e251e8c2f2))
+
 ## [0.21.0](https://github.com/gfargo/tSampler/compare/v0.20.0...v0.21.0) (2026-12-30)
 
 
