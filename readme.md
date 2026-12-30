@@ -102,6 +102,8 @@ If you try to record, load or quit with slices you haven't saved, or quit while 
 
 ### MIDI keyboards and pads
 
+The [MIDI guide](https://music.griffen.codes/docs/tsampler/midi) has every control in tables, and [what a Launchkey MK3 does](https://music.griffen.codes/docs/midi/launchkey-mk3). To get your controller's pads and knobs supported, [request it](https://music.griffen.codes/midi#request).
+
 Plug in a MIDI keyboard or pads, before or after you start tSampler, and play the slices of the take you have open: the header names the device (`midi: MPK mini`). How hard you strike sets how loud, and the hardest strike plays a slice as loud as the number keys do.
 
 What a note plays depends on the kind of set (`K` switches it, see [Hits and instruments](#hits-and-instruments)):
