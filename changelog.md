@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.21.0](https://github.com/gfargo/tSampler/compare/v0.20.0...v0.21.0) (2026-12-30)
+
+
+### 🌟 New Features
+
+* a fader for the volume and a knob for the tone ([#89](https://github.com/gfargo/tSampler/issues/89)) ([e26f34f](https://github.com/gfargo/tSampler/commit/e26f34f27aa6b89daac75c4f6bd28ecdcb1e5d0c))
+
 ## [0.20.0](https://github.com/gfargo/tSampler/compare/v0.19.0...v0.20.0) (2026-12-30)
 
 
