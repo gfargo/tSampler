@@ -397,6 +397,7 @@ const leaveJam = followJam({
   button(button) {
     sampler.pressButton(button)
   },
+  playing: () => sampler.isBusy,
   stop() {
     sampler.stop()
   },

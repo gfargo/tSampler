@@ -541,6 +541,15 @@ export class Sampler {
   }
 
   /**
+  Whether it plays or records: what Stop would end.
+  */
+  get isBusy(): boolean {
+    return (
+      this.state.playing !== undefined || this.state.recording !== undefined
+    )
+  }
+
+  /**
   End the recording, or whatever plays.
   */
   stop(): void {
