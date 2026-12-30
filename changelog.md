@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.20.0](https://github.com/gfargo/tSampler/compare/v0.19.0...v0.20.0) (2026-12-30)
+
+
+### 🌟 New Features
+
+* say when a newer version is out ([#87](https://github.com/gfargo/tSampler/issues/87)) ([515f53f](https://github.com/gfargo/tSampler/commit/515f53f323d9da1b48e59e9aa210b0104037bc0a))
+
 ## [0.19.0](https://github.com/gfargo/tSampler/compare/v0.18.1...v0.19.0) (2026-12-29)
 
 
