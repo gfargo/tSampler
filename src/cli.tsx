@@ -83,7 +83,8 @@ const helpText = (): string =>
                         or part of a device's name, such as --midi mpk.
                         Name the parts to play from after a colon, such
                         as auto:pads or mpk:keys+pads. auto:active plays
-                        it only while it's the app picked in a jam
+                        it only while it's the app picked in a jam, and
+                        auto:active+active-knobs its knobs too
     --sync              Join the other apps playing with --sync, so that a
                         controller's device or track buttons can switch to
                         tSampler. It has no beat of its own to keep
@@ -384,6 +385,10 @@ const leaveJam = followJam({
   changed({ active, app }) {
     sampler.setPlayingOn(app, active)
   },
+  level(text) {
+    sampler.say(text)
+  },
+  levelKnobs: true,
 })
 
 // Its screen says what the sampler is doing, and its pads which play a slice.
