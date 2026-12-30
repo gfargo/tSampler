@@ -35,6 +35,8 @@ tsampler
 
 To record, install [SoX](https://sourceforge.net/projects/sox/) (`brew install sox`, `apt install sox` or `winget install sox`). See [Recording](#recording).
 
+When a newer version is out, tSampler says so once a day and prints the command that updates it when you quit. It never updates by itself. `TSOUNDKIT_UPDATES=off` turns this off, and `npx @gfargo/tmusic update off` does it for good, in every app.
+
 ## Using it
 
 ```bash

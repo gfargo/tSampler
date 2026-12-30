@@ -14,6 +14,7 @@ import { runUntilExit } from '@gfargo/tsoundkit/terminal'
 import { joinSync, syncMessages } from '@gfargo/tsoundkit/sync'
 import { createAudioWorker } from '@gfargo/tsoundkit/worker'
 import { applyTheme, isThemeSetting } from '@gfargo/tsoundkit/theme'
+import { remindOfUpdate } from '@gfargo/tsoundkit/updates'
 import { commandProblem, isOnPath } from '@gfargo/tsoundkit/players'
 import {
   MAX_RECORD_SECONDS,
@@ -419,6 +420,15 @@ opened.screen = renderApp(
     directory={directory}
   />
 )
+// Looked up in the background, once a day, and quiet when there's nothing new.
+void remindOfUpdate({
+  app: 'tSampler',
+  from: import.meta.url,
+  say(text) {
+    sampler.say(text)
+  },
+})
+
 // However it ends (Ctrl+C, a signal, a closed window, an error), the
 // recorder is stopped and the sound closed before the process exits.
 await runUntilExit(opened.screen, async () => {

@@ -517,6 +517,7 @@ export class Sampler {
         break
       }
 
+      case 'capture':
       case 'loop':
       case 'click':
       case 'quantize': {
