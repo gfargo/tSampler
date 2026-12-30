@@ -125,7 +125,7 @@ What a note plays depends on the kind of set (`K` switches it, see [Hits and ins
 
 - **An instrument**: each note, from keys or pads, plays at its own pitch, from the slice whose note is nearest, up to three octaves away, as tPiano will play the set once it's saved. A slice with a loop goes round it while you hold the key. The note stops when you let go, or when the sustain pedal comes up.
 
-tSampler plays one sound at a time, from MIDI as from the keys, so a new note cuts off the one before and chords don't sound. MIDI notes do nothing while the mic is recording, while `S` asks for a name, and while the help or the Load list is open. `Esc`, suspending and pulling the device out end a held note. Knobs and the pitch wheel do nothing.
+tSampler plays one sound at a time, from MIDI as from the keys, so a new note cuts off the one before and chords don't sound. MIDI notes do nothing while the mic is recording, while `S` asks for a name, and while the help or the Load list is open. `Esc`, suspending and pulling the device out end a held note. The pitch wheel does nothing. The first fader is how loud tSampler plays, knob 1 how bright and knob 8 how loud; in a jam each app has a fader of its own, in the order they were started.
 
 The buttons of a controller tSampler knows, such as a Launchkey, work it too: Record starts and ends a take, Play plays it, Stop ends the sound, Undo takes back the last change, and up and down by the pads go to the slice before or after and play it.
 

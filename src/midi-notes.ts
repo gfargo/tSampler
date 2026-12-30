@@ -17,13 +17,19 @@ Where they start on pads, which mostly send notes from C2 up.
 export const PADS_START = 36
 
 /**
+What plays something here.
+*/
+const PLAYING_PARTS = ['keys', 'pads', 'buttons'] as const satisfies MidiGroup[]
+
+/**
 What tSampler listens to on a controller, unless the `midi` setting names
-the parts: it has nothing for knobs and faders to do.
+the parts. Knobs and faders turn its volume and tone, which `followJam` sees
+to.
 */
 export const MIDI_PARTS = [
-  'keys',
-  'pads',
-  'buttons',
+  ...PLAYING_PARTS,
+  'knobs',
+  'faders',
 ] as const satisfies MidiGroup[]
 
 /**
@@ -33,7 +39,7 @@ as `auto:knobs` does, or undefined.
 export const partsProblem = (
   listensTo: readonly MidiGroup[] = MIDI_PARTS
 ): string | undefined =>
-  listensTo.some((part) => MIDI_PARTS.some((each) => each === part))
+  listensTo.some((part) => PLAYING_PARTS.some((each) => each === part))
     ? undefined
     : `MIDI: tSampler plays only from keys, pads and buttons, not ${listensTo.join(' or ')}`
 
