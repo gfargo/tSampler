@@ -142,6 +142,7 @@ test('the footer follows what is on the screen', (t) => {
         peak: 0,
         maxPeak: 0,
         levels: [],
+        heard: [],
       },
     }),
     'recording'

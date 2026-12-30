@@ -8,7 +8,7 @@ import {
   settingsHelpText,
 } from '@gfargo/tsoundkit/help-text'
 import { followJam } from '@gfargo/tsoundkit/jam'
-import { startInKey } from '@gfargo/tsoundkit/scales'
+import { playKey, startInKey } from '@gfargo/tsoundkit/scales'
 import { midiReason, openMidiInput } from '@gfargo/tsoundkit/midi-input'
 import { renderApp } from '@gfargo/tsoundkit/start'
 import { runUntilExit } from '@gfargo/tsoundkit/terminal'
@@ -348,13 +348,21 @@ const sampler = new Sampler({
   player: output.player,
   soundOn: playsSound(output),
   directory,
-  async startRecording({ onLevel, onEnd }) {
+  setKey(key) {
+    if (link?.jam.setKey === undefined) {
+      playKey.set(key)
+    } else {
+      link.jam.setKey(key)
+    }
+  },
+  async startRecording({ onLevel, onSamples, onEnd }) {
     return startRecording({
       appName: APP_NAME,
       sampleRate: flags.rate,
       maxSeconds: flags.max,
       recorders: chosen,
       onLevel,
+      onSamples,
       onEnd,
     })
   },
@@ -399,7 +407,7 @@ const leaveJam = followJam({
     sampler.say(text)
   },
   key(text) {
-    sampler.say(text)
+    sampler.keyChanged(text)
   },
   levelKnobs: true,
 })

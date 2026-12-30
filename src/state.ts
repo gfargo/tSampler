@@ -1,3 +1,4 @@
+import type { HeardNote } from '@gfargo/tsoundkit/hear'
 import type { RecordingEnd, StartedRecording } from '@gfargo/tsoundkit/record'
 import {
   slicesOf,
@@ -32,6 +33,10 @@ export type RecordingState = {
   */
   readonly levels: readonly number[]
   /**
+  The notes heard so far, in order.
+  */
+  readonly heard: readonly HeardNote[]
+  /**
   What to say, longest first, once nothing but exact silence has come in
   for `SILENT_WARNING_SECONDS`, as when a Mac hasn't let the terminal use
   the mic. Undefined until then, and from the first sound on.
@@ -49,6 +54,11 @@ export type Confirm = 'record' | 'open' | 'quit' | 'clear'
 export type SamplerState = {
   readonly screen: Screen
   readonly take: Take | undefined
+  /**
+  The notes heard in the take, in order: none for drums or speech, and
+  undefined until it has been listened to.
+  */
+  readonly heard: readonly HeardNote[] | undefined
   /**
   The part of the take that is kept, in the take's frames.
   */
@@ -179,6 +189,10 @@ export type SoundPlayer = {
 
 export type StartRecording = (callbacks: {
   onLevel: (peak: number, seconds: number) => void
+  /**
+  Each block as it comes in, to hear the notes in.
+  */
+  onSamples: (block: Float32Array, sampleRate: number) => void
   onEnd: (end: RecordingEnd) => void
 }) => Promise<StartedRecording>
 
@@ -189,6 +203,11 @@ export type SamplerOptions = {
   */
   soundOn?: boolean
   startRecording: StartRecording
+  /**
+  Put the whole jam in a key, by name, or in none (`''`). Without it only
+  tSampler plays in it.
+  */
+  setKey?: (key: string) => void
   /**
   Where slice sets are saved and listed.
   */
@@ -262,6 +281,10 @@ export type TakeSetup = {
   kind: SliceKind
   noteOverrides: Readonly<Record<number, number>>
   loops: readonly Range[]
+  /**
+  The notes heard as it was recorded. Without them the take is listened to.
+  */
+  heard?: readonly HeardNote[]
 }
 
 /**
@@ -345,6 +368,7 @@ export type Action =
   | 'loopEnd'
   | 'findLoop'
   | 'hold'
+  | 'heardKey'
   | 'open'
   | 'up'
   | 'down'

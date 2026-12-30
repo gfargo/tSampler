@@ -1,3 +1,4 @@
+import type { HeardNote } from '@gfargo/tsoundkit/hear'
 import type { OnsetOptions, Range } from '@gfargo/tsoundkit/slices'
 import type { AudioJobs } from '@gfargo/tsoundkit/worker'
 import type { JobResult, Lane } from '@gfargo/tsoundkit/worker-pool'
@@ -9,7 +10,7 @@ import type { SamplerContext, Take } from './state.js'
 The work a key starts on the worker. Each has a lane of its own, so a new
 request cancels the one of its kind still running, and the others go on.
 */
-export type Work = 'open' | 'hits' | 'loop' | 'preview'
+export type Work = 'open' | 'hits' | 'loop' | 'notes' | 'preview'
 
 /**
 How a job for a key ended, unless a newer one took its place: done, or not
@@ -76,6 +77,17 @@ export class HeavyWork {
   ): Promise<Done<number[]> | undefined> {
     return this.run('hits', 'Finding hits…', async (lane) =>
       lane.run('detectOnsets', { data: take.data, options })
+    )
+  }
+
+  /**
+  The notes played in `take`. It says nothing: nobody asked for it yet.
+  */
+  async hearNotes(take: Take): Promise<Done<HeardNote[]> | undefined> {
+    return this.run('notes', undefined, async (lane) =>
+      lane.run('hearNotes', {
+        take: { data: take.data, sampleRate: take.sampleRate },
+      })
     )
   }
 

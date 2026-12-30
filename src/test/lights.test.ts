@@ -23,6 +23,7 @@ test('the controller names the set, or says what is going on', (t) => {
         peak: 0,
         maxPeak: 0,
         levels: [],
+        heard: [],
       },
     }).screen?.[1],
     '* RECORDING'

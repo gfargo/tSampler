@@ -26,15 +26,15 @@ test.afterEach.always(() => {
 })
 
 serial('a bound key shows in the footer and the help, and acts', (t) => {
-  t.deepEqual(applyKeys({ record: 'r', sampleSets: 'g' }, 'settings.json'), [])
+  t.deepEqual(applyKeys({ record: 'r', sampleSets: 'y' }, 'settings.json'), [])
   t.is(keyLabel('record'), 'R')
-  t.regex(footerText('record', 80), /^R record {2}L or G load/v)
+  t.regex(footerText('record', 80), /^R record {2}L or Y load/v)
   t.regex(footerText('recording', 80), /^R stop/v)
   t.deepEqual(helpRow('Record / stop recording'), [
     'R',
     'Record / stop recording',
   ])
-  t.deepEqual(helpRow('Load a saved set'), ['L or G', 'Load a saved set'])
+  t.deepEqual(helpRow('Load a saved set'), ['L or Y', 'Load a saved set'])
   t.is(actionFor('r', inkKey(), 'chop'), 'record')
   t.is(actionFor('', inkKey({ return: true }), 'chop'), undefined)
 })
