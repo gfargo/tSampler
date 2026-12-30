@@ -7,6 +7,7 @@ import {
   type SoundState,
 } from '@gfargo/tsoundkit/header'
 import { midiPart } from '@gfargo/tsoundkit/midi-input'
+import { keyPart } from '@gfargo/tsoundkit/scales'
 import { truncateCells } from '@gfargo/tsoundkit/text'
 import { ink } from '@gfargo/tsoundkit/theme'
 
@@ -67,6 +68,7 @@ export const headerPartsOf = ({
       instrument && { text: 'instrument', dim: true, drop: 2 },
     name !== undefined && dirty && { text: '(not saved)', color: 'wait' },
     soundPartOf({ soundOn, sound, sends, fx }),
+    keyPart(),
     midiPart(midi, { playing: playingOn }),
     fxPart(fx),
   ])
