@@ -1,3 +1,4 @@
+import { heardText, NoteEar, type HeardNote } from '@gfargo/tsoundkit/hear'
 import type { KeyEventType } from '@gfargo/tsoundkit/key-tracker'
 import type {
   RecordingEnd,
@@ -5,6 +6,7 @@ import type {
   StartedRecording,
 } from '@gfargo/tsoundkit/record'
 import { trimRange } from '@gfargo/tsoundkit/slices'
+import { keysHeard } from './heard.js'
 import {
   NO_NOTES,
   type RecordingState,
@@ -59,6 +61,10 @@ export class TakeRecorder {
   Whether the recording has had anything but exact silence yet.
   */
   private heard = false
+  /**
+  Listens for notes while a take comes in.
+  */
+  private ear: NoteEar | undefined
 
   constructor(private readonly context: SamplerContext) {}
 
@@ -97,6 +103,7 @@ export class TakeRecorder {
           seconds: this.live.seconds,
           maxPeak: this.recording.maxPeak,
           levels: this.levels.values,
+          heard: [...(this.ear?.notes ?? [])],
           silentWarning: silent
             ? silentRecordingWarnings(this.options.platform)
             : undefined,
@@ -174,6 +181,7 @@ export class TakeRecorder {
     this.levels = { values: [], seconds: 0, dropped: 0 }
     this.stopWhenStarted = false
     this.heard = false
+    this.ear = undefined
     this.quietTake = undefined
     this.set({
       screen: 'record',
@@ -185,6 +193,7 @@ export class TakeRecorder {
         peak: 0,
         maxPeak: 0,
         levels: [],
+        heard: [],
       },
     })
     let started: StartedRecording
@@ -210,6 +219,10 @@ export class TakeRecorder {
             seconds,
             dropped: this.levels.dropped + over,
           }
+        },
+        onSamples: (block, sampleRate) => {
+          this.ear ??= new NoteEar(sampleRate)
+          this.ear.add(block)
         },
         onEnd: (end) => {
           if (end.kind !== 'stopped') {
@@ -251,6 +264,7 @@ export class TakeRecorder {
         peak: 0,
         maxPeak: 0,
         levels: this.levels.values,
+        heard: [],
       },
     })
     // It may have filled up or quit before it was ours to stop.
@@ -314,6 +328,9 @@ export class TakeRecorder {
       return
     }
 
+    this.ear?.finish()
+    const heard: readonly HeardNote[] = this.ear?.notes ?? []
+    this.ear = undefined
     this.context.loadTake(take, {
       trim,
       markers: [],
@@ -323,8 +340,18 @@ export class TakeRecorder {
       kind: 'hits',
       noteOverrides: NO_NOTES,
       loops: [],
+      heard,
     })
     notes.unshift(`Recorded ${seconds} with ${recording.recorder}`)
+    const sum = heardText(heard)
+    if (sum !== undefined) {
+      notes.push(
+        keysHeard(heard).length > 0
+          ? `heard ${sum}. G plays in that key`
+          : `heard ${sum}`
+      )
+    }
+
     if (recording.maxPeak >= CLIP_LEVEL) {
       notes.push('it clipped, so record a little quieter')
     }

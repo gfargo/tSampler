@@ -1,3 +1,4 @@
+import { playKey } from '@gfargo/tsoundkit/scales'
 import { noteName, SampledInstrument } from '@gfargo/tsoundkit/instrument'
 import type { MidiGroup, MidiInputEvent } from '@gfargo/tsoundkit/midi-input'
 import { cutSlice, type Range } from '@gfargo/tsoundkit/slices'
@@ -186,7 +187,8 @@ export class MidiNotes {
     }
   }
 
-  private playNote({ key, note, velocity }: NoteOn): void {
+  private playNote({ key, note: played, velocity }: NoteOn): void {
+    const note = playKey.fit(played)
     const { take } = this.context.state()
     if (!take || this.context.soundOff()) {
       return

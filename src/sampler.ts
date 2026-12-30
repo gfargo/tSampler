@@ -23,9 +23,12 @@ import type { JamButton } from '@gfargo/tsoundkit/jam'
 import type { KeyEventType } from '@gfargo/tsoundkit/key-tracker'
 import { MessageBoard } from '@gfargo/tsoundkit/messages'
 import type { MidiInputEvent } from '@gfargo/tsoundkit/midi-input'
+import { hearNotes } from '@gfargo/tsoundkit/hear'
+import { playKey } from '@gfargo/tsoundkit/scales'
 import { homeShort } from '@gfargo/tsoundkit/text'
 import { CannotSuspendError } from '@gfargo/tsoundkit/terminal'
 import { resample } from '@gfargo/tsoundkit/wav'
+import { nextKey } from './heard.js'
 import { HeavyWork } from './heavy-work.js'
 import { InstrumentKeys } from './instrument-keys.js'
 import { loopIn } from './loop.js'
@@ -116,6 +119,7 @@ export class Sampler {
   private state: SamplerState = {
     screen: 'record',
     take: undefined,
+    heard: undefined,
     trim: EMPTY,
     markers: [],
     gain: 1,
@@ -146,6 +150,10 @@ export class Sampler {
   }
 
   private readonly listeners = new Set<() => void>()
+  /**
+  The key G just asked for, until the jam says it changed.
+  */
+  private keyAsked: string | undefined
   private history: Snapshot[] = []
   /**
   The cuts, trim and levels as last saved or opened, so taking back to
@@ -533,6 +541,15 @@ export class Sampler {
   }
 
   /**
+  Whether it plays or records: what Stop would end.
+  */
+  get isBusy(): boolean {
+    return (
+      this.state.playing !== undefined || this.state.recording !== undefined
+    )
+  }
+
+  /**
   End the recording, or whatever plays.
   */
   stop(): void {
@@ -738,6 +755,11 @@ export class Sampler {
 
       case 'open': {
         this.showSets(type)
+        break
+      }
+
+      case 'heardKey': {
+        this.playInHeardKey()
         break
       }
 
@@ -1158,6 +1180,7 @@ export class Sampler {
       kind,
       noteOverrides,
       loops,
+      heard,
     }: TakeSetup
   ): void {
     this.options.player.stop()
@@ -1168,6 +1191,7 @@ export class Sampler {
       screen: 'chop',
       // Shared, the worker reads it where it is rather than a copy.
       take: this.heavy.available ? sharedTake(take) : take,
+      heard,
       trim,
       markers: normalizeMarkers(markers, trim),
       gain: 1,
@@ -1185,6 +1209,67 @@ export class Sampler {
       cutAtHits: false,
     })
     this.saved = dirty ? undefined : this.snapshot()
+    if (heard === undefined) {
+      void this.listenToTake()
+    }
+  }
+
+  /**
+  Hear the notes of a take that was opened, for the status line and G.
+  */
+  private async listenToTake(): Promise<void> {
+    const { take } = this.state
+    if (take === undefined) {
+      return
+    }
+
+    const result = await this.heavy.hearNotes(take)
+    if (result?.ok && this.state.take === take) {
+      this.set({ heard: result.value })
+    }
+  }
+
+  /**
+  The jam's key changed. What G says about it stays, as it says more.
+  */
+  keyChanged(text: string): void {
+    if (this.keyAsked === undefined || playKey.scale?.name !== this.keyAsked) {
+      this.say(text)
+    }
+
+    this.keyAsked = undefined
+  }
+
+  /**
+  G: the jam plays in the key heard in the take, the next likely one, or
+  every note again.
+  */
+  private playInHeardKey(): void {
+    const { take } = this.state
+    if (take === undefined) {
+      return
+    }
+
+    const heard = this.state.heard ?? hearNotes(take.data, take.sampleRate)
+    const next = nextKey(heard)
+    this.set({
+      heard,
+      message:
+        next?.message ??
+        (heard.length === 0
+          ? 'No notes heard in this take'
+          : 'Too few different notes to tell a key. Play at least three'),
+    })
+    if (next === undefined) {
+      return
+    }
+
+    this.keyAsked = next.text === '' ? undefined : next.text
+    if (this.options.setKey === undefined) {
+      playKey.set(next.text)
+    } else {
+      this.options.setKey(next.text)
+    }
   }
 
   /**
@@ -1192,7 +1277,7 @@ export class Sampler {
   */
   private forgetTakeWork(): void {
     // Hits and loops still being found are for the take before.
-    this.heavy.cancel('hits', 'loop')
+    this.heavy.cancel('hits', 'loop', 'notes')
     this.playable = undefined
     this.onsets = new Map()
     this.pitches = new Map()

@@ -18,6 +18,7 @@ Record a take from your mic, or open a WAV file, trim it, and chop it into slice
 - **Play any slice** from `1`–`0` or under the cursor, with the playing slice lit up and a playhead that shows where it is
 - **MIDI keyboards and pads**: plug one in and play the slices, as hard as you strike them
 - **Saved sets** of `take.wav`, `01.wav`, `02.wav`… and a `slices.json` you can open again to recut
+- **Hears the notes** as you record: which ones, the likely key, and how far off standard tuning they are. `G` puts the whole jam in that key
 - **Even levels**: bring a soft hit and a loud one to the same peak, so the pads in tDrums match without fixing each by hand
 - **Hits or an instrument**: save a set as one-shots for pads, or as notes to play from a keyboard, with each slice's note found for you
 - **Undo and redo** for every cut, trim, level and note change
@@ -52,6 +53,8 @@ Press `Enter` to start recording and `Enter` again to stop. The meter shows the 
 
 ![The Record screen while a take comes in](media/tsampler-recording.png)
 
+As you play, the Record screen names each note it hears, with how far off it is in cents: `Notes: D3 A3 C4 D4 -14¢`. It follows one note at a time, strums of up to six, and instruments that ring on, such as a handpan. Drums and noise show nothing.
+
 When you stop, tSampler trims the silence from both ends and opens the take on the Chop screen. A take with nothing in it but silence doesn't open: the Record screen says so, with what to do about it, until you record again, and `Shift+Z` opens the quiet take anyway. `Tab` goes back and forth between the two screens, and the Record screen lists the sets you've saved.
 
 ### Chopping
@@ -81,6 +84,7 @@ Hits and loops are found on a thread of their own, so a long take never holds up
 | `I` / `O`              | Start or end the take at the cursor                         |
 | `Z` / `Shift+Z`        | Trim the silence at both ends / keep the whole take         |
 | `N`                    | Make it louder, up to just under full scale; again to undo  |
+| `G`                    | Play in the key heard; again for the next, then every note  |
 | `Shift+N`              | Even out the slices' levels; again for the take's one level |
 | `K`                    | Save as hits or as an instrument (see below)                |
 | `↑` `↓`                | Move the slice's note a semitone (instrument sets)          |
@@ -178,22 +182,37 @@ Saving under the name of the set you opened (its folder's name) replaces it. Any
 
 ![Loading a saved set](media/tsampler-load.png)
 
+## Playing in a key
+
+`--key "D celtic"` keeps what you play in one scale: a key next to it plays the nearest note in it, so whatever you play goes with the instrument beside you. Name a scale (`"Am"`, `"E dorian"`, `"G minor pentatonic"`, `"D kurd"`), an instrument (`"C harmonica"`, `"C harmonica 2nd"` for one played in 2nd position, `"D whistle"`, `"C kalimba"`), or the notes themselves, the main one first (`"D3 A3 C4 D4 E4 F4 G4"`). It is for sets saved as an instrument: slices played as hits stay as they are. The header shows the key.
+
+In a jam, [tMusic](https://github.com/gfargo/tMusic) sets it for every app at once: `tmusic key "D celtic"`, also while the jam plays, and `tmusic key off`.
+
+### The key of a recording
+
+After a take, tSampler sums up what it heard: `heard D E F G A C, likely D celtic, 12 cents flat`. The line under the wave keeps it, for a WAV file or a set you open too. It needs three different notes to name a key, and three notes to say how far off standard tuning the instrument is.
+
+`G` then puts tSampler in that key, and every app playing along with it. Press it again for the next likely key, then for exactly the notes that were played, and once more for every note.
+
+To teach the jam an instrument with its own scale, such as a handpan, record each of its notes once, from the lowest up, and press `G`.
+
 ## Options
 
-| Option             | What it does                                                                                                                                      |
-| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `--input`, `-i`    | Recorder to use: `parecord`, `arecord`, `sox`, `ffmpeg` or `ffmpeg-alsa`                                                                          |
-| `--record-command` | Your own command that records raw 16-bit little-endian audio to stdout                                                                            |
-| `--output`         | Sound output to use (`pacat`, `aplay`, `sox`, `ffplay`, …), or `none`                                                                             |
-| `--stream`         | Your own command that plays raw 16-bit little-endian audio from stdin                                                                             |
-| `--latency`        | Output latency in seconds                                                                                                                         |
-| `--rate`           | Sample rate to record at, 8000 to 192000 (default 44100)                                                                                          |
-| `--max`            | Longest recording in seconds, up to 600                                                                                                           |
-| `--folder`         | Where sets are saved and loaded                                                                                                                   |
-| `--midi`           | MIDI devices to play from: `auto` (default), `off` or part of a name, and which parts, such as `auto:pads` (see [MIDI](#midi-keyboards-and-pads)) |
-| `--sync`           | Join the other apps playing with `--sync`, so that a controller's device or track buttons can switch to tSampler                                  |
-| `--no-fx`          | Don't send to tFx (it sends only while tFx is running)                                                                                            |
-| `--theme`          | Colours for a dark or light background: `auto` (default), `dark`, `light`                                                                         |
+| Option             | What it does                                                                                                                                                                                                                                        |
+| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--input`, `-i`    | Recorder to use: `parecord`, `arecord`, `sox`, `ffmpeg` or `ffmpeg-alsa`                                                                                                                                                                            |
+| `--record-command` | Your own command that records raw 16-bit little-endian audio to stdout                                                                                                                                                                              |
+| `--output`         | Sound output to use (`pacat`, `aplay`, `sox`, `ffplay`, …), or `none`                                                                                                                                                                               |
+| `--stream`         | Your own command that plays raw 16-bit little-endian audio from stdin                                                                                                                                                                               |
+| `--latency`        | Output latency in seconds                                                                                                                                                                                                                           |
+| `--rate`           | Sample rate to record at, 8000 to 192000 (default 44100)                                                                                                                                                                                            |
+| `--max`            | Longest recording in seconds, up to 600                                                                                                                                                                                                             |
+| `--folder`         | Where sets are saved and loaded                                                                                                                                                                                                                     |
+| `--key`            | Keep what you play in a scale: a key next to it plays the nearest note in it. A scale such as "D celtic" or "Am", an instrument such as "C harmonica" or "D whistle", or its notes, as in "D E F G A C" (see [Playing in a key](#playing-in-a-key)) |
+| `--midi`           | MIDI devices to play from: `auto` (default), `off` or part of a name, and which parts, such as `auto:pads` (see [MIDI](#midi-keyboards-and-pads))                                                                                                   |
+| `--sync`           | Join the other apps playing with `--sync`, so that a controller's device or track buttons can switch to tSampler                                                                                                                                    |
+| `--no-fx`          | Don't send to tFx (it sends only while tFx is running)                                                                                                                                                                                              |
+| `--theme`          | Colours for a dark or light background: `auto` (default), `dark`, `light`                                                                                                                                                                           |
 
 `{rate}` and `{channels}` in a custom command are filled in for you:
 

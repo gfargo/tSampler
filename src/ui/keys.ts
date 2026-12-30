@@ -168,6 +168,11 @@ export const OWN: ReadonlyArray<{
     keys: [{ char: 'h' }],
     label: 'Hold the slice: its loop goes round until Space',
   },
+  {
+    action: 'heardKey',
+    keys: [{ char: 'g' }],
+    label: 'Play in the key heard / the next one / every note',
+  },
   { action: 'save', keys: [{ char: 's' }], label: 'Save the slices' },
   { action: 'open', keys: [{ char: 'l' }], label: 'Load a saved set' },
   {
@@ -343,6 +348,7 @@ export const helpSections = (): ReadonlyArray<
     'Hits or instrument',
     [own('kind'), ['↑ ↓', 'Move the slice’s note (instrument sets)']],
   ],
+  ['Jam', [own('heardKey')]],
   [
     'Loops (instrument sets)',
     [

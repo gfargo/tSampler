@@ -1,4 +1,5 @@
 import path from 'node:path'
+import { hearNotes } from '@gfargo/tsoundkit/hear'
 import {
   loadTake,
   readSliceManifest,
@@ -49,6 +50,11 @@ export const jobs = defineJobs({
     const sound = loadTake(path.join(folder, first.file))
     return withTransfer(resample(sound.data, sound.sampleRate, sampleRate))
   },
+  /**
+  `hearNotes`: the notes played in a take.
+  */
+  hearNotes: ({ take }: { take: Take }) =>
+    hearNotes(take.data, take.sampleRate),
   /**
   `findLoop`: a loop to suggest in `slice` of the take.
   */

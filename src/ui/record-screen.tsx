@@ -3,6 +3,8 @@ import { Box, Text, wrapText } from '@gfargo/tsoundkit/ink'
 import { decibels } from '@gfargo/tsoundkit/record'
 import { fitCells, shortPath } from '@gfargo/tsoundkit/text'
 import { color } from '@gfargo/tsoundkit/theme'
+import { heardLine } from '../heard.js'
+import type { RecordingState } from '../state.js'
 import { CLIP_LEVEL, formatSeconds, type SamplerState } from '../sampler.js'
 import { fitting, RECORD_HINT, stopHint } from './hints.js'
 import { keyLabel } from './keys.js'
@@ -31,8 +33,8 @@ export function RecordScreen({
     const clipped = recording.maxPeak >= CLIP_LEVEL
     const silent = fitting(recording.silentWarning, width)
     const meterWidth = Math.max(10, width - 8)
-    // Title, meter, scale, loudest, the line under the wave and the gaps.
-    const waveRows = Math.min(16, height - 9)
+    // Title, meter, scale, loudest, notes, the line under the wave and the gaps.
+    const waveRows = Math.min(16, height - 10)
     let status = '● Recording'
     if (recording.status === 'starting') {
       status = '● Starting the recorder…'
@@ -83,6 +85,7 @@ export function RecordScreen({
             {silent}
           </Text>
         )}
+        <HeardNotes recording={recording} width={width} />
         {waveRows >= 2 ? (
           <Box flexDirection="column" marginTop={1}>
             {levelRows(recording.levels, width, waveRows, {
@@ -157,6 +160,34 @@ export function RecordScreen({
         {more > 0 ? <Text dimColor>{`  and ${more} more`}</Text> : null}
       </Box>
     </Box>
+  )
+}
+
+/**
+The notes heard so far, the newest in bold with how far off it is.
+*/
+function HeardNotes({
+  recording,
+  width,
+}: {
+  readonly recording: RecordingState
+  readonly width: number
+}) {
+  if (recording.heard.length === 0) {
+    return (
+      <Text dimColor wrap="truncate">
+        Notes: none heard yet
+      </Text>
+    )
+  }
+
+  const { before, newest, off } = heardLine(recording.heard, width - 7)
+  return (
+    <Text wrap="truncate">
+      <Text dimColor>Notes: {before}</Text>
+      <Text bold>{newest}</Text>
+      <Text dimColor>{off}</Text>
+    </Text>
   )
 }
 

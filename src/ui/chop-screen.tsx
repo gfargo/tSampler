@@ -1,5 +1,6 @@
 import React, { useMemo } from 'react'
 import { Box } from '@gfargo/tsoundkit/ink'
+import { heardText } from '@gfargo/tsoundkit/hear'
 import { sliceIndexAt, waveformPeaks } from '@gfargo/tsoundkit/slices'
 import {
   formatDecibels,
@@ -72,6 +73,7 @@ export function ChopScreen({
   })
   const rate = take.sampleRate
   const slice = slices[current]
+  const heard = heardText(state.heard ?? [])
   return (
     <Box flexDirection="column">
       <Line
@@ -140,6 +142,9 @@ export function ChopScreen({
                   },
                 ]
               : []),
+            ...(heard === undefined
+              ? []
+              : [{ text: heard, style: { dim: true }, drop: 4 }]),
             ...(slice && state.levelSlices
               ? [
                   {

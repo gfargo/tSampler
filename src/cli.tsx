@@ -8,6 +8,7 @@ import {
   settingsHelpText,
 } from '@gfargo/tsoundkit/help-text'
 import { followJam } from '@gfargo/tsoundkit/jam'
+import { playKey, startInKey } from '@gfargo/tsoundkit/scales'
 import { midiReason, openMidiInput } from '@gfargo/tsoundkit/midi-input'
 import { renderApp } from '@gfargo/tsoundkit/start'
 import { runUntilExit } from '@gfargo/tsoundkit/terminal'
@@ -78,6 +79,10 @@ const helpText = (): string =>
     --max               Longest recording in seconds (default ${MAX_RECORD_SECONDS})
     --folder            Where slice sets are saved (default: ${slicesDirectory()},
                         or the ${SLICES_DIR_VARIABLE} environment variable)
+    --key               Keep an instrument set's notes in a scale: a key next
+                        to it plays the nearest note in it. A scale such as
+                        "D celtic" or "Am", an instrument such as
+                        "C harmonica", or its notes, as in "D E F G A C"
     --midi              MIDI keyboards and pads to play the slices from: auto
                         (default: every one plugged in, now or later), off,
                         or part of a device's name, such as --midi mpk.
@@ -175,6 +180,11 @@ if (latency !== undefined) {
 const midiProblem = midiReason(flags.midi)
 if (midiProblem !== undefined) {
   fail(`--midi ${midiProblem}`)
+}
+
+const keyProblem = startInKey(flags.key)
+if (keyProblem !== undefined) {
+  fail(keyProblem)
 }
 
 const problem =
@@ -338,13 +348,21 @@ const sampler = new Sampler({
   player: output.player,
   soundOn: playsSound(output),
   directory,
-  async startRecording({ onLevel, onEnd }) {
+  setKey(key) {
+    if (link?.jam.setKey === undefined) {
+      playKey.set(key)
+    } else {
+      link.jam.setKey(key)
+    }
+  },
+  async startRecording({ onLevel, onSamples, onEnd }) {
     return startRecording({
       appName: APP_NAME,
       sampleRate: flags.rate,
       maxSeconds: flags.max,
       recorders: chosen,
       onLevel,
+      onSamples,
       onEnd,
     })
   },
@@ -379,6 +397,7 @@ const leaveJam = followJam({
   button(button) {
     sampler.pressButton(button)
   },
+  playing: () => sampler.isBusy,
   stop() {
     sampler.stop()
   },
@@ -387,6 +406,9 @@ const leaveJam = followJam({
   },
   level(text) {
     sampler.say(text)
+  },
+  key(text) {
+    sampler.keyChanged(text)
   },
   levelKnobs: true,
 })
