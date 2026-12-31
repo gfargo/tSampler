@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.23.0](https://github.com/gfargo/tSampler/compare/v0.22.0...v0.23.0) (2026-12-31)
+
+
+### 🌟 New Features
+
+* tSampler takes turns in a jam by itself ([#94](https://github.com/gfargo/tSampler/issues/94)) ([25dd0c1](https://github.com/gfargo/tSampler/commit/25dd0c1f30ed90b6f1a3ce33f842d604801dc679))
+
 ## [0.22.0](https://github.com/gfargo/tSampler/compare/v0.21.0...v0.22.0) (2026-12-30)
 
 
