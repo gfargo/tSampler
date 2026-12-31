@@ -87,9 +87,9 @@ const helpText = (): string =>
                         (default: every one plugged in, now or later), off,
                         or part of a device's name, such as --midi mpk.
                         Name the parts to play from after a colon, such
-                        as auto:pads or mpk:keys+pads. auto:active plays
-                        it only while it's the app picked in a jam, and
-                        auto:active+active-knobs its knobs too
+                        as auto:pads or mpk:keys+pads. In a jam (--sync) it
+                        plays only while it's the app picked, as
+                        auto:active+active-knobs does; auto:all plays it always
     --sync              Join the other apps playing with --sync, so that a
                         controller's device or track buttons can switch to
                         tSampler. It has no beat of its own to keep
