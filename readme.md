@@ -135,7 +135,7 @@ tSampler plays one sound at a time, from MIDI as from the keys, so a new note cu
 
 The buttons of a controller tSampler knows, such as a Launchkey, work it too: Record starts and ends a take, Play plays it, Stop ends the sound, Undo takes back the last change, and up and down by the pads go to the slice before or after and play it.
 
-In a jam started by [tMusic](https://github.com/gfargo/tMusic) one controller plays every app in turn: Device Select and Device Lock pick which, or the track buttons on one without those, and the header says `midi: on tbass` while it plays another. To do the same by hand, start each app with `--sync --midi auto:active`. tSampler has no beat, so `--sync` is only for that.
+In a jam started by [tMusic](https://github.com/gfargo/tMusic) one controller plays every app in turn: Device Select and Device Lock pick which, or the track buttons on one without those, and the header says `midi: on tbass` while it plays another. To do the same by hand, start each app with `--sync`: it takes turns by itself, and its fader works all the time. `--midi auto:all` plays tSampler always, and `--midi auto:pads+active` its pads always. tSampler has no beat, so `--sync` is only for that.
 
 On a Launchkey MK3 the other buttons work inside the app. The track buttons open the saved sets in turn, unless the one here isn't saved, and Up and Down play the slices.
 

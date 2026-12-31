@@ -182,7 +182,7 @@ test('an empty --midi is refused, and the help explains MIDI', (t) => {
     .split(/^ {4}(?=--)/mv)
     .find((each) => each.startsWith('--midi '))
   t.regex(entry!, /auto:pads/v)
-  t.regex(entry!, /auto:active/v)
+  t.regex(entry!, /auto:active\+active-knobs/v)
 })
 
 test('--midi takes parts of a controller, and refuses ones there are not', (t) => {
