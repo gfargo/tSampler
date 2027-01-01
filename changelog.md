@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.25.0](https://github.com/gfargo/tSampler/compare/v0.24.1...v0.25.0) (2027-01-01)
+
+
+### 🌟 New Features
+
+* turn a slice round to play backwards with Shift+R ([#100](https://github.com/gfargo/tSampler/issues/100)) ([d7f99d4](https://github.com/gfargo/tSampler/commit/d7f99d4d2c26be13a5c26ec82c0b9b997ada9ba4))
+
 ## [0.24.1](https://github.com/gfargo/tSampler/compare/v0.24.0...v0.24.1) (2027-01-01)
 
 
