@@ -52,6 +52,7 @@ const CHOP_ACTIONS: readonly Action[] = [
   'wholeTake',
   'normalize',
   'levelSlices',
+  'reverse',
   'kind',
   'noteUp',
   'noteDown',
@@ -483,6 +484,40 @@ test('without Shift+N a set saves at the take’s one level, as before', async (
   const set = loadSliceSet(path.join(directory, 'take-20261214-2130'), RATE)
   const [soft, loud] = set.slices.map((slice) => peakOf(slice.sound))
   t.true(loud! > soft! * 4)
+})
+
+test('R turns the slice round with its loop, and every way back is exact', (t) => {
+  const { sampler } = makeSampler()
+  sampler.setTake(take(), 'loop')
+  sampler.act('detect')
+  const before = sampler.getState()
+  const original = [...before.take!.data]
+  const [first, second] = sampler.slices()
+  sampler.act('slice2')
+  sampler.act('nextMarker')
+  const { cursor } = sampler.getState()
+  t.true(cursor >= second!.start && cursor < second!.end)
+
+  sampler.act('reverse')
+  const turned = sampler.getState()
+  t.regex(turned.message ?? '', /Slice 2 plays backwards/v)
+  t.true(turned.dirty)
+  t.deepEqual(
+    [...turned.take!.data.slice(second!.start, second!.end)],
+    original.slice(second!.start, second!.end).toReversed()
+  )
+  t.deepEqual(
+    [...turned.take!.data.slice(first!.start, first!.end)],
+    original.slice(first!.start, first!.end)
+  )
+
+  sampler.act('takeBack')
+  t.deepEqual([...sampler.getState().take!.data], original)
+  sampler.act('bringBack')
+  t.notDeepEqual([...sampler.getState().take!.data], original)
+  sampler.act('reverse')
+  t.regex(sampler.getState().message ?? '', /forwards again/v)
+  t.deepEqual([...sampler.getState().take!.data], original)
 })
 
 test('a new take starts at the take’s one level', (t) => {

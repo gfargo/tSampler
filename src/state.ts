@@ -76,6 +76,11 @@ export type SamplerState = {
   as loud as Normalize makes a take, instead of at the take's one level.
   */
   readonly levelSlices: boolean
+  /**
+  The parts of the take played backwards, in the order they were turned round.
+  The take has them as they are heard.
+  */
+  readonly reversed: readonly Range[]
   readonly cursor: number
   /**
   The part of the take the waveform shows.
@@ -255,6 +260,7 @@ export type Snapshot = Pick<
   | 'markers'
   | 'gain'
   | 'levelSlices'
+  | 'reversed'
   | 'kind'
   | 'noteOverrides'
   | 'loops'
@@ -358,6 +364,7 @@ export type Action =
   | 'wholeTake'
   | 'normalize'
   | 'levelSlices'
+  | 'reverse'
   | 'takeBack'
   | 'bringBack'
   | 'save'
@@ -406,6 +413,7 @@ export const SNAPSHOT_KEYS = [
   'markers',
   'gain',
   'levelSlices',
+  'reversed',
   'kind',
   'noteOverrides',
   'loops',

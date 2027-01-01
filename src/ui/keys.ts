@@ -134,6 +134,11 @@ export const OWN: ReadonlyArray<{
     label: 'Even out the slices’ levels / as cut',
   },
   {
+    action: 'reverse',
+    keys: [{ char: 'r', shift: true }],
+    label: 'Play the slice backwards',
+  },
+  {
     action: 'kind',
     keys: [{ char: 'k' }],
     label: 'Save as hits or as an instrument',
@@ -342,6 +347,7 @@ export const helpSections = (): ReadonlyArray<
       own('wholeTake'),
       own('normalize'),
       own('levelSlices'),
+      own('reverse'),
     ],
   ],
   [

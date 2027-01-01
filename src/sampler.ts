@@ -66,6 +66,7 @@ import {
   levelGain,
   NORMALIZE_PEAK,
   peakIn,
+  reverseParts,
   sharedTake,
   slicesText,
 } from './take.js'
@@ -124,6 +125,7 @@ export class Sampler {
     markers: [],
     gain: 1,
     levelSlices: false,
+    reversed: [],
     cursor: 0,
     view: EMPTY,
     sensitivity: 0.5,
@@ -171,6 +173,10 @@ export class Sampler {
   private readonly midiNotes: MidiNotes
   private evenStep = -1
   private columns = 72
+  /**
+  The take as it was opened, before any part was turned round.
+  */
+  private opened: Take | undefined
   private playable: { take: Take; data: Float32Array } | undefined
   /**
   Work kept for the take that is open: hits found at each sensitivity and
@@ -887,6 +893,10 @@ export class Sampler {
       return
     }
 
+    if (this.moved(action)) {
+      return
+    }
+
     if (isLoopAction(action)) {
       this.instrumentKeys.loopKey(action)
       return
@@ -908,33 +918,6 @@ export class Sampler {
 
       case 'playTake': {
         this.playTake()
-        break
-      }
-
-      case 'left':
-      case 'right':
-      case 'leftFar':
-      case 'rightFar': {
-        const columns = action.endsWith('Far') ? 8 : 1
-        const step = Math.max(
-          1,
-          Math.round((this.viewLength() / this.columns) * columns)
-        )
-        this.moveCursor(
-          this.state.cursor + (action.startsWith('left') ? -step : step)
-        )
-        break
-      }
-
-      case 'home': {
-        this.moveCursor(this.state.trim.start)
-        break
-      }
-
-      case 'end': {
-        this.moveCursor(
-          Math.max(this.state.trim.start, this.state.trim.end - 1)
-        )
         break
       }
 
@@ -1010,6 +993,11 @@ export class Sampler {
         break
       }
 
+      case 'reverse': {
+        this.reverseSlice()
+        break
+      }
+
       case 'takeBack': {
         this.takeBack()
         break
@@ -1038,6 +1026,43 @@ export class Sampler {
 
       default: {
         break
+      }
+    }
+  }
+
+  /**
+  Move the cursor, if that is what the key does.
+  */
+  private moved(action: Action): boolean {
+    const { trim, cursor } = this.state
+    // The rest are for chop().
+    // eslint-disable-next-line @typescript-eslint/switch-exhaustiveness-check
+    switch (action) {
+      case 'left':
+      case 'right':
+      case 'leftFar':
+      case 'rightFar': {
+        const columns = action.endsWith('Far') ? 8 : 1
+        const step = Math.max(
+          1,
+          Math.round((this.viewLength() / this.columns) * columns)
+        )
+        this.moveCursor(cursor + (action.startsWith('left') ? -step : step))
+        return true
+      }
+
+      case 'home': {
+        this.moveCursor(trim.start)
+        return true
+      }
+
+      case 'end': {
+        this.moveCursor(Math.max(trim.start, trim.end - 1))
+        return true
+      }
+
+      default: {
+        return false
       }
     }
   }
@@ -1111,6 +1136,7 @@ export class Sampler {
     remember(this.history, before)
     this.future = []
     const after = { ...before, ...changes }
+    this.turnRound(after.reversed)
     // A loop shows, and is saved, only whole inside one slice: say so when
     // a cut through it, or two slices joined, hides one.
     const hidden =
@@ -1128,9 +1154,26 @@ export class Sampler {
   }
 
   private snapshot(): Snapshot {
-    const { trim, markers, gain, levelSlices, kind, noteOverrides, loops } =
-      this.state
-    return { trim, markers, gain, levelSlices, kind, noteOverrides, loops }
+    const {
+      trim,
+      markers,
+      gain,
+      levelSlices,
+      reversed,
+      kind,
+      noteOverrides,
+      loops,
+    } = this.state
+    return {
+      trim,
+      markers,
+      gain,
+      levelSlices,
+      reversed,
+      kind,
+      noteOverrides,
+      loops,
+    }
   }
 
   private takeBack(): void {
@@ -1158,6 +1201,7 @@ export class Sampler {
   private restore(snapshot: Snapshot, message: string): void {
     const lastFrame = Math.max(0, this.takeLength() - 1)
     const { saved } = this
+    this.turnRound(snapshot.reversed)
     this.set({
       ...snapshot,
       // Back to just what was saved is saved again.
@@ -1186,6 +1230,7 @@ export class Sampler {
     this.options.player.stop()
     this.history = []
     this.future = []
+    this.opened = undefined
     this.forgetTakeWork()
     this.set({
       screen: 'chop',
@@ -1196,6 +1241,7 @@ export class Sampler {
       markers: normalizeMarkers(markers, trim),
       gain: 1,
       levelSlices: false,
+      reversed: [],
       cursor: trim.start,
       view: { start: 0, end: take.data.length },
       name,
@@ -1774,6 +1820,60 @@ export class Sampler {
         ? 'Even levels: each slice peaks at -1 dB (Shift+N: as cut)'
         : 'Each slice at the take’s level (Shift+N: even them out)'
     )
+  }
+
+  /**
+  Turn the slice under the cursor round, with its loop, and play it.
+  */
+  private reverseSlice(): void {
+    const slices = this.slices()
+    const index = sliceIndexAt(slices, this.state.cursor)
+    const slice = slices[index]
+    if (slice === undefined) {
+      this.set({ message: 'Put the cursor on a slice to turn it round' })
+      return
+    }
+
+    const { start, end } = slice
+    const { reversed, loops } = this.state
+    const last = reversed.at(-1)
+    const again = last?.start === start && last.end === end
+    this.change(
+      {
+        reversed: again ? reversed.slice(0, -1) : [...reversed, slice],
+        loops: loops.map((loop) =>
+          loop.start >= start && loop.end <= end
+            ? { start: start + end - loop.end, end: start + end - loop.start }
+            : loop
+        ),
+      },
+      again
+        ? `Slice ${index + 1} plays forwards again`
+        : `Slice ${index + 1} plays backwards (Shift+R again: forwards)`
+    )
+    this.playSlice(index)
+  }
+
+  /**
+  Have the take play `reversed` backwards, from how it was opened, and drop
+  what was worked out from its sound.
+  */
+  private turnRound(reversed: readonly Range[]): void {
+    const { take } = this.state
+    if (!take || reversed === this.state.reversed) {
+      return
+    }
+
+    this.opened ??= take
+    const turned =
+      reversed.length === 0 ? this.opened : reverseParts(this.opened, reversed)
+    this.options.player.stop()
+    this.forgetTakeWork()
+    this.set({ take: this.heavy.available ? sharedTake(turned) : turned })
+    // Turning it round stops the listening that had begun.
+    if (this.state.heard === undefined) {
+      void this.listenToTake()
+    }
   }
 
   /**
