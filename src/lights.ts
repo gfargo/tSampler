@@ -1,3 +1,4 @@
+import { copyTitle } from '@gfargo/tsoundkit/copies'
 import {
   appScreen,
   type MidiShow,
@@ -40,7 +41,7 @@ export const controllerShow = (
     'take' | 'kind' | 'markers' | 'recording' | 'playing' | 'name'
   >
 ): MidiShow => ({
-  screen: appScreen('tSampler', {
+  screen: appScreen(copyTitle('tSampler'), {
     recording: state.recording !== undefined,
     playing: state.playing !== undefined,
     idle: state.name ?? (state.take === undefined ? 'no sample yet' : 'a take'),

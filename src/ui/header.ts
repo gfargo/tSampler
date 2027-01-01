@@ -1,3 +1,4 @@
+import { copyTitle } from '@gfargo/tsoundkit/copies'
 import {
   fxPart,
   headerParts,
@@ -57,7 +58,7 @@ export const headerPartsOf = ({
   readonly fx?: HubState
 }): HeaderPart[] =>
   headerParts([
-    { text: 'tSampler', bold: true, color: ink('cyan') },
+    { text: copyTitle('tSampler'), bold: true, color: ink('cyan') },
     { text: screen, bold: true },
     name !== undefined && {
       text: name,
