@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.24.0](https://github.com/gfargo/tSampler/compare/v0.23.0...v0.24.0) (2027-01-01)
+
+
+### 🌟 New Features
+
+* tell two tSamplers apart ([#96](https://github.com/gfargo/tSampler/issues/96)) ([c987866](https://github.com/gfargo/tSampler/commit/c98786606bc1c483b3d94880fa8dc321626df51e))
+
 ## [0.23.0](https://github.com/gfargo/tSampler/compare/v0.22.0...v0.23.0) (2026-12-31)
 
 
