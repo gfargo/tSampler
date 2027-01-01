@@ -86,6 +86,7 @@ Hits and loops are found on a thread of their own, so a long take never holds up
 | `N`                    | Make it louder, up to just under full scale; again to undo  |
 | `G`                    | Play in the key heard; again for the next, then every note  |
 | `Shift+N`              | Even out the slices' levels; again for the take's one level |
+| `Shift+R`              | Turn the slice round, to play backwards; again to undo      |
 | `K`                    | Save as hits or as an instrument (see below)                |
 | `↑` `↓`                | Move the slice's note a semitone (instrument sets)          |
 | `{` `}`                | Start or end the slice's loop here (instrument sets)        |

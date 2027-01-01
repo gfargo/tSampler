@@ -199,6 +199,22 @@ export const fitMarkers = (markers: readonly number[], trim: Range): number[] =>
   )
 
 /**
+`take` with each of `parts` turned round, one after another, in new audio. The
+take itself stays as it was.
+*/
+export const reverseParts = <Any extends Take>(
+  take: Any,
+  parts: readonly Range[]
+): Any => {
+  const data = new Float32Array(take.data)
+  for (const { start, end } of parts) {
+    data.subarray(start, end).reverse()
+  }
+
+  return { ...take, data }
+}
+
+/**
 `take` with its audio in shared memory, so posting it to a worker thread
 hands the thread the same memory rather than a copy: finding hits or a
 loop in a long take then holds nothing up here. As it is where there is no
