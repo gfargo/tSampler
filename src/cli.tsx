@@ -2,6 +2,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import process from 'node:process'
+import { claimCopy } from '@gfargo/tsoundkit/copies'
 import {
   boundKeysHelp,
   keysHelpText,
@@ -262,6 +263,9 @@ if (chosen.every((recorder) => !isOnPath(recorder.command))) {
     text: 'Can’t record: no recorder installed (see --help)',
   })
 }
+
+// A second tSampler goes by a name of its own among the other apps.
+await claimCopy('tsampler')
 
 // Heavy work (opening a take, finding hits, loops and notes, saving) runs
 // on a thread of its own, started now so the first of it doesn't wait for

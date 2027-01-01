@@ -137,6 +137,8 @@ The buttons of a controller tSampler knows, such as a Launchkey, work it too: Re
 
 In a jam started by [tMusic](https://github.com/gfargo/tMusic) one controller plays every app in turn: Device Select and Device Lock pick which, or the track buttons on one without those, and the header says `midi: on tbass` while it plays another. To do the same by hand, start each app with `--sync`: it takes turns by itself, and its fader works all the time. `--midi auto:all` plays tSampler always, and `--midi auto:pads+active` its pads always. tSampler has no beat, so `--sync` is only for that.
 
+You can play two of them: a second tSampler started while the first is open is `tSampler 2`, on its screen, in the other apps and in tFx.
+
 On a Launchkey MK3 the other buttons work inside the app. The track buttons open the saved sets in turn, unless the one here isn't saved, and Up and Down play the slices.
 
 On a Novation Launchkey MK3, the screen names the set and a pad is green for each slice it plays. The keyboard goes back to normal when the app quits. To leave it alone, such as for a DAW, run `tmusic lights off`, or put `{"midiLights": false}` in the `settings.json` of the `tsoundkit` config folder, beside tSampler's own.
