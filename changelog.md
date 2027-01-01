@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.24.1](https://github.com/gfargo/tSampler/compare/v0.24.0...v0.24.1) (2027-01-01)
+
+
+### 🐞 Bug Fixes
+
+* draw from the top, and tell tFx this app's fader ([f8cc5ec](https://github.com/gfargo/tSampler/commit/f8cc5ecbad7c479cbb108127a3c22f59f4549add))
+
 ## [0.24.0](https://github.com/gfargo/tSampler/compare/v0.23.0...v0.24.0) (2027-01-01)
 
 
